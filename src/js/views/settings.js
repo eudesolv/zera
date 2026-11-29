@@ -80,7 +80,7 @@ export const settingsView = {
       </article>
 
       <article class="card">
-        <header class="card__header"><div><h2 class="card__title">Backup e exportação</h2><p class="card__subtitle">Os dados ficam salvos só neste navegador. Faça backups regularmente!</p></div></header>
+        <header class="card__header"><div><h2 class="card__title">Backup e exportação</h2><p class="card__subtitle">Seus dados são sincronizados automaticamente na nuvem (Supabase), e você também pode baixar cópias locais.</p></div></header>
         ${settingRow({ ic: 'download', title: 'Exportar backup (JSON)', text: 'Baixa um arquivo com todos os seus dados.', control: button('Exportar', { action: 'export-json', variant: 'ghost' }) })}
         ${settingRow({ ic: 'upload', title: 'Importar backup', text: 'Restaura um arquivo exportado anteriormente. Substitui os dados atuais.', control: `${button('Importar', { action: 'import-json', variant: 'ghost' })}<input type="file" accept="application/json,.json" id="import-file" hidden>` })}
         ${settingRow({ ic: 'file', title: 'Exportar lançamentos (CSV)', text: 'Planilha compatível com Excel e Google Sheets.', control: button('Exportar CSV', { action: 'export-csv', variant: 'ghost' }) })}
@@ -98,7 +98,7 @@ export const settingsView = {
         ${settingRow({ ic: 'trash', title: 'Apagar todos os dados', text: 'Remove permanentemente lançamentos, contas e parcelamentos.', control: button('Apagar tudo', { action: 'reset', variant: 'danger' }) })}
       </article>
 
-      <p class="about">${icon('logo')} Zera v${APP_VERSION} • Do controle diário ao zero dívidas • Seus dados nunca saem do seu navegador.</p>`;
+      <p class="about">${icon('logo')} Zera v${APP_VERSION} • Sincronizado na nuvem entre computador e celular.</p>`;
   },
 
   actions: {

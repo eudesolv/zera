@@ -11,15 +11,11 @@ import { toast } from '../ui/toast.js';
 import { escapeHtml, sum } from '../utils.js';
 
 let authMode = 'login'; // 'login' | 'register'
+let adminLoading = false;
+let adminFetchedOnce = false;
 
 /** Renderiza a tela cheia de autenticação quando não há sessão salva. */
-export function renderAuthScreen(auth, onAuthenticated) {
-  const users = auth.listUsers().filter((u) => u.role === 'user');
-  // Se ainda não há nenhum usuário comum cadastrado, abre direto em "Criar conta"
-  if (!users.length && authMode === 'login' && !sessionStorage.getItem('zera:authTouched')) {
-    authMode = 'register';
-  }
-
+export function renderAuthScreen(auth) {
   return `
     <div class="auth-screen">
       <div class="auth-card card">
@@ -65,7 +61,7 @@ export function renderAuthScreen(auth, onAuthenticated) {
 
           <p class="form-error" id="auth-error" role="alert" hidden></p>
 
-          <button type="submit" class="btn btn--primary btn--block">
+          <button type="submit" class="btn btn--primary btn--block" id="auth-submit">
             ${icon(authMode === 'register' ? 'user' : 'lock')}
             <span>${authMode === 'register' ? 'Criar conta e entrar' : 'Entrar na minha conta'}</span>
           </button>
@@ -85,9 +81,16 @@ export function bindAuthScreen(container, auth, rerender) {
 
   const form = container.querySelector('#auth-form');
   const errorEl = container.querySelector('#auth-error');
+  const submitBtn = container.querySelector('#auth-submit');
+
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
+    errorEl.hidden = true;
+    submitBtn.disabled = true;
+    const origText = submitBtn.querySelector('span').textContent;
+    submitBtn.querySelector('span').textContent = 'Conectando...';
+
     try {
       if (authMode === 'register') {
         if (data.password !== data.confirm) throw new Error('As senhas digitadas não conferem.');
@@ -100,6 +103,8 @@ export function bindAuthScreen(container, auth, rerender) {
     } catch (err) {
       errorEl.textContent = err.message;
       errorEl.hidden = false;
+      submitBtn.disabled = false;
+      submitBtn.querySelector('span').textContent = origText;
     }
   });
 }
@@ -108,7 +113,7 @@ export function bindAuthScreen(container, auth, rerender) {
 /* Painel Administrativo (#/admin) — exclusivo para o usuário admin   */
 /* ------------------------------------------------------------------ */
 
-function readUserMetrics(storage, userId) {
+function readLocalUserMetrics(storage, userId) {
   try {
     const raw = JSON.parse(storage.getItem(storageKeyForUser(userId)) || 'null');
     if (!raw) return { txCount: 0, billsCount: 0, instCount: 0, balance: 0 };
@@ -140,12 +145,27 @@ export const adminView = {
       });
     }
 
+    // Na nuvem, busca a lista completa de contas automaticamente ao abrir o painel
+    if (authCtx.cloud && !adminFetchedOnce && !adminLoading) {
+      adminLoading = true;
+      ctx.auth.fetchAllUsers()
+        .then(() => {
+          adminFetchedOnce = true;
+          adminLoading = false;
+          ctx.rerender();
+        })
+        .catch((err) => {
+          adminLoading = false;
+          toast(err.message, { type: 'error' });
+        });
+    }
+
     const allUsers = ctx.auth.listUsers();
     const regularUsers = allUsers.filter((u) => u.role !== 'admin');
     const adminUser = allUsers.find((u) => u.role === 'admin');
 
     const rows = allUsers.map((u) => {
-      const m = readUserMetrics(window.localStorage, u.id);
+      const m = u.metrics ?? readLocalUserMetrics(window.localStorage, u.id);
       const isViewing = authCtx.viewingUser?.id === u.id;
       const lastLogin = u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('pt-BR') : 'Nunca entrou';
       return `
@@ -162,7 +182,7 @@ export const adminView = {
           </div>
           <div class="list-item__end">
             <span class="small muted">Saldo acumulado</span>
-            ${money(m.balance, { type: m.balance >= 0 ? 'income' : 'expense' })}
+            ${money(Number(m.balance) || 0, { type: Number(m.balance) >= 0 ? 'income' : 'expense' })}
           </div>
           <div class="list-item__actions">
             ${!isViewing
@@ -179,8 +199,10 @@ export const adminView = {
     return `
       ${pageHeader({
         title: 'Painel do Administrador',
-        subtitle: 'Gerencie todos os logins cadastrados, redefina senhas ou acesse os dados de qualquer conta',
-        actions: button('Criar nova conta', { action: 'create-user', ic: 'plus' }),
+        subtitle: 'Gerencie todos os logins cadastrados na nuvem, redefina senhas ou acesse os dados de qualquer conta',
+        actions: `
+          ${authCtx.cloud ? button('Atualizar lista', { action: 'refresh-users', variant: 'ghost' }) : ''}
+          ${button('Criar nova conta', { action: 'create-user', ic: 'plus' })}`,
       })}
 
       ${adminUser?.defaultPassword ? `
@@ -190,7 +212,7 @@ export const adminView = {
         </div>` : ''}
 
       <section class="stats stats--3">
-        ${statCard({ label: 'Contas de usuários', icon: 'users', variant: 'primary', value: `<span>${regularUsers.length}</span>`, footer: 'Contas pessoais isoladas' })}
+        ${statCard({ label: 'Contas de usuários', icon: 'users', variant: 'primary', value: `<span>${regularUsers.length}</span>`, footer: 'Contas sincronizadas no Supabase' })}
         ${statCard({ label: 'Conta em visualização', icon: 'eye', variant: 'violet', value: `<span>@${escapeHtml(authCtx.viewingUser?.username ?? '')}</span>`, footer: escapeHtml(authCtx.viewingUser?.name ?? '') })}
         ${statCard({ label: 'Perfil atual', icon: 'shield', variant: 'warning', value: '<span>Admin</span>', footer: 'Acesso total a todos os logins' })}
       </section>
@@ -199,19 +221,34 @@ export const adminView = {
         <header class="card__header">
           <div>
             <h2 class="card__title">Todos os logins cadastrados</h2>
-            <p class="card__subtitle">Clique em "Acessar conta" para visualizar e editar as finanças daquele usuário</p>
+            <p class="card__subtitle">Clique em "Acessar conta" para visualizar e editar as finanças daquele usuário em qualquer dispositivo</p>
           </div>
         </header>
-        <ul class="list list--card">${rows}</ul>
+        ${adminLoading && !allUsers.length
+          ? '<p class="muted" style="padding:18px 4px">Carregando contas da nuvem...</p>'
+          : `<ul class="list list--card">${rows}</ul>`}
       </article>`;
   },
 
   actions: {
-    'inspect-user': (el, ctx) => {
-      ctx.auth.switchViewingUser(el.dataset.id);
-      const target = ctx.auth.getContext().viewingUser;
-      toast(`Agora visualizando a conta de ${target.name} (@${target.username}).`);
-      window.location.hash = '#/';
+    'refresh-users': async (el, ctx) => {
+      try {
+        await ctx.auth.fetchAllUsers();
+        ctx.rerender();
+        toast('Lista de contas atualizada.');
+      } catch (err) {
+        toast(err.message, { type: 'error' });
+      }
+    },
+    'inspect-user': async (el, ctx) => {
+      try {
+        await ctx.auth.switchViewingUser(el.dataset.id);
+        const target = ctx.auth.getContext().viewingUser;
+        toast(`Agora visualizando a conta de ${target.name} (@${target.username}).`);
+        window.location.hash = '#/';
+      } catch (err) {
+        toast(err.message, { type: 'error' });
+      }
     },
     'reset-pass': (el, ctx) => {
       const targetId = el.dataset.id;
@@ -259,8 +296,10 @@ export const adminView = {
         onSubmit: async (data, form) => {
           try {
             const created = await ctx.auth.register(data, { autoLogin: false });
+            adminFetchedOnce = true;
             toast(`Conta @${created.username} criada com sucesso.`);
             form.closest('dialog')?.close();
+            ctx.rerender();
           } catch (err) {
             const errEl = form.querySelector('.form-error');
             if (errEl) {
@@ -275,12 +314,16 @@ export const adminView = {
     'delete-user': async (el, ctx) => {
       const ok = await confirmDialog({
         title: `Excluir conta de ${el.dataset.name}?`,
-        message: 'O login e todos os lançamentos, contas e parcelamentos desta pessoa serão apagados permanentemente.',
+        message: 'O login e todos os lançamentos, contas e parcelamentos desta pessoa serão apagados permanentemente da nuvem.',
         confirmLabel: 'Excluir conta',
       });
       if (!ok) return;
-      ctx.auth.deleteUser(el.dataset.id);
-      toast('Conta removida.');
+      try {
+        await ctx.auth.deleteUser(el.dataset.id);
+        toast('Conta removida.');
+      } catch (err) {
+        toast(err.message, { type: 'error' });
+      }
     },
   },
 };

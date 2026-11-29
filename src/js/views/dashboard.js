@@ -91,7 +91,7 @@ export const dashboardView = {
         <div>
           <h2>Bem-vindo ao Zera 👋</h2>
           <p>Registre entradas e saídas, controle contas mensais e veja exatamente quando seus parcelamentos chegam ao zero.
-          Seus dados ficam salvos apenas na sua conta neste navegador.</p>
+          Sua conta fica sincronizada automaticamente entre computador e celular.</p>
         </div>
         <div class="welcome__actions">
           ${button('Primeiro lançamento', { action: 'new-tx', ic: 'plus' })}

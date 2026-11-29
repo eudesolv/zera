@@ -15,8 +15,8 @@
 - **Contas mensais**: controle de despesas fixas recorrentes (com suporte opcional a mês de término para contratos temporários), indicador de vencimento, progresso mensal e baixa automática nos lançamentos.
 - **Parcelamentos**: acompanhamento completo de compras parceladas e financiamentos — veja quantas parcelas faltam, valor restante total e projeção dos próximos 12 meses.
 - **Até onde acabam as contas (`#/horizonte`)**: gráfico de área mostrando a queda mês a mês das parcelas e contratos até o mês em que tudo zera ("Livre!"), além de barras de linha do tempo individuais mostrando quando cada conta termina.
-- **Privacidade e Backup**:
-  - **100% local-first**: todos os dados ficam salvos no `localStorage` do seu navegador, isolados por usuário (`zera:data:<userId>`), com senhas protegidas por hash SHA-256 + salt.
+- **Privacidade, Nuvem e Backup**:
+  - **Sincronizado na nuvem (Supabase)**: acesse a mesma conta pelo computador e pelo celular em tempo real, com senhas criptografadas (`bcrypt`) e Row Level Security (RLS) ativo no banco.
   - **Modo privacidade** (tecla `P`): borra todos os valores monetários na tela.
   - **Tema escuro e claro** com persistência automática.
   - **Exportação e importação** de backup completo em `.json` e exportação de lançamentos em `.csv` (compatível com Excel e Google Sheets).

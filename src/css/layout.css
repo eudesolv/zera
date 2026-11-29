@@ -116,7 +116,32 @@
   border-bottom: 1px solid var(--border);
   backdrop-filter: blur(16px);
 }
-.topbar__actions { display: flex; gap: 6px; margin-left: auto; }
+.topbar__actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: var(--radius-full);
+  background: var(--neutral-soft);
+  color: var(--text-2);
+}
+.sync-pill::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sync-pill.is-ok { color: var(--income); background: var(--income-soft); }
+.sync-pill.is-saving { color: var(--warning); background: var(--warning-soft); }
+.sync-pill.is-err { color: var(--expense); background: var(--expense-soft); }
+
+@media (max-width: 640px) {
+  .sync-pill { display: none; }
+}
 .brand--mobile { display: none; padding: 0; }
 
 .month-picker { display: flex; align-items: center; gap: 4px; }

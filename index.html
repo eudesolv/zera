@@ -24,13 +24,14 @@
   <script>
     try {
       const sess = JSON.parse(localStorage.getItem('zera:session') || localStorage.getItem('moneta:session'));
-      const key = sess?.viewingUserId ? `zera:data:${sess.viewingUserId}` : 'zera:data';
+      const uid = sess?.viewingUser?.id || sess?.viewingUserId;
+      const key = uid ? `zera:data:${uid}` : 'zera:data';
       const s = JSON.parse(localStorage.getItem(key))?.settings;
       if (s?.theme) document.documentElement.dataset.theme = s.theme;
       if (s?.privacy) document.documentElement.classList.add('privacy');
     } catch (e) { /* ignora */ }
   </script>
-  <script type="module" src="src/js/main.js?v=2.2"></script>
+  <script type="module" src="src/js/main.js?v=3.0"></script>
 </head>
 <body>
   <!-- Tela de Login / Cadastro (exibida quando não há conta logada) -->
@@ -110,6 +111,7 @@
         </div>
 
         <div class="topbar__actions">
+          <span id="sync-status" class="sync-pill is-ok" title="Sincronizado automaticamente entre computador e celular via Supabase">Nuvem sincronizada</span>
           <button type="button" class="icon-btn" data-action="toggle-privacy" aria-label="Ocultar valores"></button>
           <button type="button" class="icon-btn" data-action="toggle-theme" aria-label="Alternar tema"></button>
           <a class="icon-btn mobile-only" href="#/admin" data-route="/admin" data-admin-only hidden aria-label="Painel Admin" title="Painel Admin">

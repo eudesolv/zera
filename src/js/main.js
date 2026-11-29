@@ -1,8 +1,8 @@
 /**
  * Ponto de entrada do Zera.
- * Responsável por: autenticação multi-contas (com login salvo),
- * modo Administrador, roteamento por hash, seletor de mês, tema,
- * atalhos de teclado e delegação de eventos para as telas.
+ * Responsável por: autenticação em nuvem (Supabase) com sincronização
+ * automática PC ↔ Celular, modo Administrador, roteamento por hash,
+ * seletor de mês, tema e atalhos de teclado.
  */
 import { buildSampleData } from './data/sample.js';
 import { createAuth } from './services/auth.js';
@@ -32,7 +32,7 @@ const ROUTES = {
   '/admin': adminView,
 };
 
-const auth = createAuth(window.localStorage);
+const auth = createAuth(window.localStorage, { cloud: true });
 await auth.init();
 
 const initialAuth = auth.getContext();
@@ -46,12 +46,58 @@ const authHost = document.getElementById('auth-root');
 const viewEl = document.getElementById('view');
 const adminBannerEl = document.getElementById('admin-banner');
 let currentMonth = sessionStorage.getItem('zera:month') || monthKey();
+let syncTimer = null;
 
 const currentRoute = () => {
   const path = window.location.hash.replace(/^#/, '') || '/';
   return ROUTES[path] ? path : '/';
 };
 const currentView = () => ROUTES[currentRoute()];
+
+/* ------------------------------------------------------------------ */
+/* Sincronização automática com o Supabase                             */
+/* ------------------------------------------------------------------ */
+
+function scheduleCloudPush() {
+  if (!auth.isCloud() || !auth.getContext().authenticated) return;
+  clearTimeout(syncTimer);
+  setSyncIndicator('saving');
+  syncTimer = setTimeout(async () => {
+    try {
+      await auth.pushCloudData(store.getState());
+      setSyncIndicator('saved');
+    } catch (err) {
+      console.error('[Zera] Erro ao sincronizar com Supabase:', err);
+      setSyncIndicator('error', err.message);
+    }
+  }, 350);
+}
+
+function setSyncIndicator(state, detail = '') {
+  const el = document.getElementById('sync-status');
+  if (!el) return;
+  const map = {
+    saved: ['Nuvem sincronizada', 'is-ok'],
+    saving: ['Salvando...', 'is-saving'],
+    error: ['Offline (salvo local)', 'is-err'],
+  };
+  const [label, cls] = map[state] ?? map.saved;
+  el.className = `sync-pill ${cls}`;
+  el.textContent = label;
+  el.title = detail || 'Sincronizado automaticamente entre computador e celular via Supabase';
+}
+
+// Ao voltar para a aba/celular (ex.: editou no PC e abriu no telefone), puxa a versão mais recente da nuvem
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible') return;
+  if (!auth.isCloud() || !auth.getContext().authenticated || syncTimer) return;
+  try {
+    const remoteData = await auth.pullCloudData();
+    if (remoteData && remoteData.updatedAt && remoteData.updatedAt !== store.getState().updatedAt) {
+      store.replaceAll(remoteData, { remote: true });
+    }
+  } catch { /* mantém dados em cache se estiver sem sinal */ }
+});
 
 /* ------------------------------------------------------------------ */
 /* Contexto passado às telas                                           */
@@ -123,12 +169,10 @@ function renderChrome(view, authCtx) {
     else a.removeAttribute('aria-current');
   });
 
-  // Link do Painel Admin aparece na sidebar apenas para o admin
   document.querySelectorAll('[data-admin-only]').forEach((el) => {
     el.hidden = !authCtx.isAdmin;
   });
 
-  // Crachá do usuário logado na barra lateral
   const userBadge = document.getElementById('sidebar-user');
   if (userBadge && authCtx.user) {
     userBadge.innerHTML = `
@@ -140,7 +184,6 @@ function renderChrome(view, authCtx) {
       <button type="button" class="icon-btn" data-action="logout" title="Sair / Trocar conta" aria-label="Sair">${icon('logOut')}</button>`;
   }
 
-  // Faixa de aviso quando o admin está inspecionando a conta de outra pessoa
   if (adminBannerEl) {
     if (authCtx.impersonating) {
       adminBannerEl.hidden = false;
@@ -175,7 +218,6 @@ function render() {
     return;
   }
 
-  // Sincroniza o store com a conta em visualização (própria ou inspecionada pelo admin)
   store.switchKey(storageKeyForUser(authCtx.viewingUser.id));
 
   authHost.hidden = true;
@@ -200,13 +242,13 @@ const GLOBAL_ACTIONS = {
   'toggle-theme': () => store.updateSettings({ theme: store.getState().settings.theme === 'dark' ? 'light' : 'dark' }),
   'toggle-privacy': () => store.updateSettings({ privacy: !store.getState().settings.privacy }),
   'quick-add': () => openTransactionForm(store, { date: context().defaultDate() }),
-  logout: () => {
-    auth.logout();
+  logout: async () => {
+    await auth.logout();
     toast('Sessão encerrada.', { type: 'info' });
   },
-  'exit-impersonation': () => {
+  'exit-impersonation': async () => {
     const { user } = auth.getContext();
-    if (user) auth.switchViewingUser(user.id);
+    if (user) await auth.switchViewingUser(user.id);
     window.location.hash = '#/admin';
   },
 };
@@ -250,10 +292,9 @@ window.addEventListener('hashchange', () => {
   window.scrollTo({ top: 0 });
 });
 
-window.addEventListener('storage', (e) => {
-  if (e.key?.startsWith('zera:')) window.location.reload();
+store.subscribe((_state, meta) => {
+  render();
+  if (!meta?.remote) scheduleCloudPush();
 });
-
-store.subscribe(render);
 auth.subscribe(render);
 render();

@@ -158,10 +158,10 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
     }
   }
 
-  function commit(mutator) {
+  function commit(mutator, { remote = false } = {}) {
     const result = mutator(state);
     persist();
-    listeners.forEach((fn) => fn(state));
+    listeners.forEach((fn) => fn(state, { remote }));
     return result;
   }
 
@@ -347,13 +347,13 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
 
     updateSettings: (patch) => commit((s) => Object.assign(s.settings, patch)),
 
-    /** Substitui todos os dados (importação de backup). Mantém as preferências atuais se o backup não tiver. */
-    replaceAll: (data) =>
+    /** Substitui todos os dados (importação de backup ou carga da nuvem). */
+    replaceAll: (data, { remote = false } = {}) =>
       commit((s) => {
         const next = normalizeState(data);
         if (!data?.settings) next.settings = { ...s.settings };
         Object.assign(s, next);
-      }),
+      }, { remote }),
 
     reset: () =>
       commit((s) => {

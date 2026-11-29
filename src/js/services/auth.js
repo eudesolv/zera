@@ -1,16 +1,18 @@
 /**
  * Camada de autenticação multi-contas e perfil Administrador do Zera.
  *
- * - Cada usuário tem seu próprio cadastro (login, nome, hash SHA-256 + salt)
- *   e seus dados financeiros ficam isolados na chave `zera:data:<userId>`.
- * - A sessão ativa fica salva no `localStorage` (`zera:session`) para que,
- *   ao entrar uma vez, os próximos acessos entrem automaticamente.
- * - Existe uma conta especial `admin` (senha inicial padrão: `admin123`,
- *   alterável nas Configurações) que pode visualizar, acessar e gerenciar
- *   todas as contas cadastradas.
+ * Suporta dois modos:
+ * 1. **Modo Nuvem (Supabase — padrão no navegador)**:
+ *    - Contas, sessões e dados financeiros ficam sincronizados no PostgreSQL
+ *      do Supabase via funções RPC seguras (`supabase/schema.sql`), permitindo
+ *      acessar a mesma conta pelo computador e pelo celular via GitHub Pages.
+ *    - Mantém cache local no `localStorage` para abrir instantaneamente.
+ * 2. **Modo Local (offline / testes Node.js)**:
+ *    - Salva usuários e dados diretamente no `storage` passado.
  */
-import { uid } from '../utils.js';
+import { callRpc, isCloudConfigured } from '../config/supabase.js';
 import { LEGACY_STORAGE_KEY, storageKeyForUser } from '../store.js';
+import { uid } from '../utils.js';
 
 export const USERS_KEY = 'zera:users';
 export const SESSION_KEY = 'zera:session';
@@ -18,7 +20,7 @@ export const DEFAULT_ADMIN_USER = 'admin';
 export const DEFAULT_ADMIN_PASS = 'admin123';
 
 /* ------------------------------------------------------------------ */
-/* Hash de senha (SHA-256 com salt via Web Crypto / fallback Node)    */
+/* Hash de senha (usado no modo local / testes)                        */
 /* ------------------------------------------------------------------ */
 
 async function sha256Hex(input) {
@@ -44,10 +46,15 @@ export async function verifyPassword(password, salt, expectedHash) {
 const cleanUsername = (u) => String(u ?? '').trim().toLowerCase();
 
 /* ------------------------------------------------------------------ */
-/* Gerenciador de Autenticação                                         */
+/* Gerenciador de Autenticação (Nuvem Supabase + Fallback Local)       */
 /* ------------------------------------------------------------------ */
 
-export function createAuth(storage = null) {
+/**
+ * @param {Storage | null} storage
+ * @param {{ cloud?: boolean }} [options]
+ */
+export function createAuth(storage = null, { cloud = false } = {}) {
+  const useCloud = Boolean(cloud && isCloudConfigured());
   const listeners = new Set();
 
   function readJSON(key, fallback) {
@@ -64,25 +71,16 @@ export function createAuth(storage = null) {
     else storage?.setItem(key, JSON.stringify(value));
   }
 
-  // Migração transparente caso o navegador já tenha dados salvos da versão anterior ("moneta:*")
+  // Migração transparente de chaves legadas "moneta:*"
   function migrateFromMoneta() {
     if (!storage) return;
-    const oldUsers = storage.getItem('moneta:users');
-    if (oldUsers && !storage.getItem(USERS_KEY)) {
-      storage.setItem(USERS_KEY, oldUsers);
-      storage.removeItem('moneta:users');
+    for (const [oldK, newK] of [['moneta:users', USERS_KEY], ['moneta:session', SESSION_KEY], ['moneta:data', LEGACY_STORAGE_KEY]]) {
+      const val = storage.getItem(oldK);
+      if (val && !storage.getItem(newK)) {
+        storage.setItem(newK, val);
+        storage.removeItem(oldK);
+      }
     }
-    const oldSession = storage.getItem('moneta:session');
-    if (oldSession && !storage.getItem(SESSION_KEY)) {
-      storage.setItem(SESSION_KEY, oldSession);
-      storage.removeItem('moneta:session');
-    }
-    const oldLegacy = storage.getItem('moneta:data');
-    if (oldLegacy && !storage.getItem(LEGACY_STORAGE_KEY)) {
-      storage.setItem(LEGACY_STORAGE_KEY, oldLegacy);
-      storage.removeItem('moneta:data');
-    }
-    // migra chaves por usuário se storage suportar iteração (localStorage)
     if (typeof storage.length === 'number' && typeof storage.key === 'function') {
       const toMove = [];
       for (let i = 0; i < storage.length; i += 1) {
@@ -101,6 +99,10 @@ export function createAuth(storage = null) {
   migrateFromMoneta();
   let users = readJSON(USERS_KEY, []);
   let session = readJSON(SESSION_KEY, null);
+  let cloudUsersCache = [];
+  let cloudStatus = useCloud ? 'connecting' : 'local'; // 'connecting' | 'online' | 'schema-missing' | 'offline' | 'local'
+
+  const notify = () => listeners.forEach((fn) => fn(getCurrentContext()));
 
   function saveUsers() {
     writeJSON(USERS_KEY, users);
@@ -109,11 +111,16 @@ export function createAuth(storage = null) {
   function saveSession(next) {
     session = next;
     writeJSON(SESSION_KEY, session);
-    listeners.forEach((fn) => fn(getCurrentContext()));
+    notify();
   }
 
-  /** Garante que a conta `admin` exista no banco local. */
-  async function ensureAdmin() {
+  function cacheCloudData(userId, data) {
+    if (userId && data) {
+      writeJSON(storageKeyForUser(userId), data);
+    }
+  }
+
+  async function ensureLocalAdmin() {
     let admin = users.find((u) => u.role === 'admin' || u.username === DEFAULT_ADMIN_USER);
     if (!admin) {
       const { salt, hash } = await hashPassword(DEFAULT_ADMIN_PASS);
@@ -141,9 +148,27 @@ export function createAuth(storage = null) {
   }
 
   function getCurrentContext() {
-    if (!session) return { authenticated: false, user: null, viewingUser: null, isAdmin: false, impersonating: false };
+    if (useCloud) {
+      if (!session?.token || !session?.user) {
+        return { authenticated: false, user: null, viewingUser: null, isAdmin: false, impersonating: false, cloud: true, cloudStatus };
+      }
+      const actor = session.user;
+      const isAdmin = actor.role === 'admin';
+      const target = isAdmin && session.viewingUser ? session.viewingUser : actor;
+      return {
+        authenticated: true,
+        user: actor,
+        viewingUser: target,
+        isAdmin,
+        impersonating: isAdmin && target.id !== actor.id,
+        cloud: true,
+        cloudStatus,
+      };
+    }
+
+    if (!session) return { authenticated: false, user: null, viewingUser: null, isAdmin: false, impersonating: false, cloud: false, cloudStatus: 'local' };
     const actor = users.find((u) => u.id === session.userId);
-    if (!actor) return { authenticated: false, user: null, viewingUser: null, isAdmin: false, impersonating: false };
+    if (!actor) return { authenticated: false, user: null, viewingUser: null, isAdmin: false, impersonating: false, cloud: false, cloudStatus: 'local' };
 
     const isAdmin = actor.role === 'admin';
     const target = isAdmin && session.viewingUserId
@@ -156,11 +181,72 @@ export function createAuth(storage = null) {
       viewingUser: publicUser(target),
       isAdmin,
       impersonating: isAdmin && target.id !== actor.id,
+      cloud: false,
+      cloudStatus: 'local',
     };
   }
 
+  /** Procura dados locais anteriores para enviar automaticamente na 1ª conta criada na nuvem. */
+  function findLocalInitialData(login) {
+    const matchingLocal = users.find((u) => u.username === login && u.role === 'user');
+    if (matchingLocal) {
+      const d = readJSON(storageKeyForUser(matchingLocal.id), null);
+      if (d && (d.transactions?.length || d.bills?.length || d.installments?.length)) return d;
+    }
+    const legacy = readJSON(LEGACY_STORAGE_KEY, null);
+    if (legacy && (legacy.transactions?.length || legacy.bills?.length || legacy.installments?.length)) return legacy;
+    return null;
+  }
+
   return {
-    init: ensureAdmin,
+    isCloud: () => useCloud,
+    getCloudStatus: () => cloudStatus,
+
+    async init() {
+      if (!useCloud) {
+        await ensureLocalAdmin();
+        return null;
+      }
+
+      // Sessão antiga puramente local (sem token UUID da nuvem) -> limpa para autenticar na nuvem
+      if (session && !session.token) {
+        session = null;
+        writeJSON(SESSION_KEY, null);
+      }
+
+      if (!session?.token) {
+        cloudStatus = 'online';
+        return null;
+      }
+
+      try {
+        const res = await callRpc('zera_fetch_session', {
+          p_token: session.token,
+          p_viewing_user_id: session.viewingUser?.id || session.user?.id || null,
+        });
+        cloudStatus = 'online';
+        cacheCloudData(res.viewingUser.id, res.data);
+        session = {
+          ...session,
+          user: res.user,
+          viewingUser: res.viewingUser,
+        };
+        writeJSON(SESSION_KEY, session);
+        return res.data;
+      } catch (err) {
+        if (err.code === 'SCHEMA_MISSING') {
+          cloudStatus = 'schema-missing';
+          return null;
+        }
+        // Se a sessão expirou no servidor, desloga; se foi falha de rede, mantém cache offline
+        if (String(err.message).includes('Sessão')) {
+          saveSession(null);
+        } else {
+          cloudStatus = 'offline';
+        }
+        return null;
+      }
+    },
 
     subscribe(fn) {
       listeners.add(fn);
@@ -170,15 +256,76 @@ export function createAuth(storage = null) {
     getContext: getCurrentContext,
 
     listUsers() {
-      return users.map(publicUser);
+      return useCloud ? cloudUsersCache : users.map(publicUser);
     },
 
-    /** Cadastra uma nova conta pessoal. Se `autoLogin` for true (padrão), já inicia a sessão salva. */
+    /** Busca lista atualizada de contas no Supabase (exclusivo Admin). */
+    async fetchAllUsers() {
+      if (!useCloud) return users.map(publicUser);
+      if (!session?.token) return [];
+      const list = await callRpc('zera_admin_list_users', { p_token: session.token });
+      cloudUsersCache = Array.isArray(list) ? list : [];
+      cloudStatus = 'online';
+      return cloudUsersCache;
+    },
+
+    /** Baixa os dados mais recentes da conta em visualização na nuvem. */
+    async pullCloudData() {
+      if (!useCloud || !session?.token) return null;
+      const res = await callRpc('zera_fetch_session', {
+        p_token: session.token,
+        p_viewing_user_id: session.viewingUser?.id || session.user?.id || null,
+      });
+      cloudStatus = 'online';
+      cacheCloudData(res.viewingUser.id, res.data);
+      session = { ...session, user: res.user, viewingUser: res.viewingUser };
+      writeJSON(SESSION_KEY, session);
+      return res.data;
+    },
+
+    /** Envia o estado atual da conta em visualização para o Supabase. */
+    async pushCloudData(data) {
+      if (!useCloud || !session?.token) return;
+      const targetId = session.viewingUser?.id || session.user?.id;
+      await callRpc('zera_save_data', {
+        p_token: session.token,
+        p_data: data,
+        p_target_user_id: targetId,
+      });
+      cloudStatus = 'online';
+    },
+
+    /** Cadastra uma nova conta pessoal (na nuvem ou local). */
     async register({ name, username, password }, { autoLogin = true } = {}) {
-      await ensureAdmin();
       const login = cleanUsername(username);
       const displayName = String(name ?? '').trim();
 
+      if (useCloud) {
+        const initialData = autoLogin ? findLocalInitialData(login) : null;
+        const res = await callRpc('zera_register', {
+          p_name: displayName,
+          p_username: login,
+          p_password: String(password ?? ''),
+          p_initial_data: initialData,
+          p_admin_token: autoLogin ? null : session?.token,
+        });
+        cloudStatus = 'online';
+        cacheCloudData(res.user.id, res.data);
+        if (autoLogin && res.token) {
+          saveSession({
+            token: res.token,
+            user: res.user,
+            viewingUser: res.user,
+            loggedInAt: new Date().toISOString(),
+          });
+        } else {
+          await this.fetchAllUsers().catch(() => {});
+          notify();
+        }
+        return res.user;
+      }
+
+      await ensureLocalAdmin();
       if (!displayName) throw new Error('Informe seu nome.');
       if (!/^[a-z0-9._-]{3,24}$/.test(login)) {
         throw new Error('O login deve ter de 3 a 24 caracteres (letras, números, ponto, traço ou underline).');
@@ -205,7 +352,6 @@ export function createAuth(storage = null) {
       users.push(user);
       saveUsers();
 
-      // Se houver dados anteriores à atualização multi-contas, migra para o 1º usuário real
       const legacy = storage?.getItem(LEGACY_STORAGE_KEY);
       if (legacy && users.filter((u) => u.role === 'user').length === 1) {
         storage?.setItem(storageKeyForUser(user.id), legacy);
@@ -215,15 +361,32 @@ export function createAuth(storage = null) {
       if (autoLogin) {
         saveSession({ userId: user.id, viewingUserId: user.id, loggedInAt: now });
       } else {
-        listeners.forEach((fn) => fn(getCurrentContext()));
+        notify();
       }
       return publicUser(user);
     },
 
     /** Autentica um usuário ou o admin e mantém salvo para próximos acessos. */
     async login({ username, password }) {
-      await ensureAdmin();
       const login = cleanUsername(username);
+
+      if (useCloud) {
+        const res = await callRpc('zera_login', {
+          p_username: login,
+          p_password: String(password ?? ''),
+        });
+        cloudStatus = 'online';
+        cacheCloudData(res.user.id, res.data);
+        saveSession({
+          token: res.token,
+          user: res.user,
+          viewingUser: res.user,
+          loggedInAt: new Date().toISOString(),
+        });
+        return res.user;
+      }
+
+      await ensureLocalAdmin();
       const user = users.find((u) => u.username === login);
       if (!user) throw new Error('Usuário ou senha incorretos.');
 
@@ -233,29 +396,60 @@ export function createAuth(storage = null) {
       const now = new Date().toISOString();
       user.lastLoginAt = now;
       saveUsers();
-
-      // Se o admin entrar, abre a própria visão ou o primeiro usuário disponível
       saveSession({ userId: user.id, viewingUserId: user.id, loggedInAt: now });
       return publicUser(user);
     },
 
-    logout() {
+    async logout() {
+      const oldToken = session?.token;
       saveSession(null);
+      if (useCloud && oldToken) {
+        await callRpc('zera_logout', { p_token: oldToken }).catch(() => {});
+      }
     },
 
     /** Permite apenas ao admin inspecionar/gerenciar os dados de outra conta. */
-    switchViewingUser(targetUserId) {
+    async switchViewingUser(targetUserId) {
       const ctx = getCurrentContext();
       if (!ctx.isAdmin) throw new Error('Apenas o administrador pode acessar outras contas.');
+
+      if (useCloud) {
+        const res = await callRpc('zera_fetch_session', {
+          p_token: session.token,
+          p_viewing_user_id: targetUserId,
+        });
+        cacheCloudData(res.viewingUser.id, res.data);
+        saveSession({ ...session, user: res.user, viewingUser: res.viewingUser });
+        return res.data;
+      }
+
       const target = users.find((u) => u.id === targetUserId);
       if (!target) throw new Error('Conta não encontrada.');
       saveSession({ ...session, viewingUserId: target.id });
+      return null;
     },
 
     /** Altera a senha do próprio usuário logado ou (se admin) de qualquer conta. */
     async changePassword({ targetUserId, currentPassword, newPassword }) {
       const ctx = getCurrentContext();
       if (!ctx.authenticated) throw new Error('Sessão inválida.');
+
+      if (useCloud) {
+        await callRpc('zera_change_password', {
+          p_token: session.token,
+          p_current_password: currentPassword || null,
+          p_new_password: String(newPassword ?? ''),
+          p_target_user_id: targetUserId || ctx.user.id,
+        });
+        if (!targetUserId || targetUserId === ctx.user.id) {
+          session = { ...session, user: { ...session.user, defaultPassword: false } };
+          writeJSON(SESSION_KEY, session);
+        }
+        await this.fetchAllUsers().catch(() => {});
+        notify();
+        return;
+      }
+
       const targetId = targetUserId || ctx.user.id;
       if (targetId !== ctx.user.id && !ctx.isAdmin) {
         throw new Error('Sem permissão para alterar a senha de outra conta.');
@@ -267,7 +461,6 @@ export function createAuth(storage = null) {
       const user = users.find((u) => u.id === targetId);
       if (!user) throw new Error('Conta não encontrada.');
 
-      // Se não for admin resetando outra conta, exige a senha atual
       if (!ctx.isAdmin || targetId === ctx.user.id) {
         const valid = await verifyPassword(String(currentPassword ?? ''), user.salt, user.hash);
         if (!valid) throw new Error('A senha atual está incorreta.');
@@ -278,13 +471,29 @@ export function createAuth(storage = null) {
       user.hash = hash;
       delete user.defaultPassword;
       saveUsers();
-      listeners.forEach((fn) => fn(getCurrentContext()));
+      notify();
     },
 
     /** Admin pode excluir uma conta de usuário e seus dados. */
-    deleteUser(targetUserId) {
+    async deleteUser(targetUserId) {
       const ctx = getCurrentContext();
       if (!ctx.isAdmin) throw new Error('Apenas o administrador pode excluir contas.');
+
+      if (useCloud) {
+        await callRpc('zera_admin_delete_user', {
+          p_token: session.token,
+          p_target_user_id: targetUserId,
+        });
+        storage?.removeItem(storageKeyForUser(targetUserId));
+        await this.fetchAllUsers().catch(() => {});
+        if (session?.viewingUser?.id === targetUserId) {
+          await this.switchViewingUser(ctx.user.id);
+        } else {
+          notify();
+        }
+        return;
+      }
+
       const target = users.find((u) => u.id === targetUserId);
       if (!target) throw new Error('Conta não encontrada.');
       if (target.role === 'admin') throw new Error('A conta de administrador não pode ser excluída.');
@@ -296,7 +505,7 @@ export function createAuth(storage = null) {
       if (session?.viewingUserId === targetUserId) {
         saveSession({ ...session, viewingUserId: ctx.user.id });
       } else {
-        listeners.forEach((fn) => fn(getCurrentContext()));
+        notify();
       }
     },
   };
