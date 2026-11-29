@@ -136,16 +136,59 @@ export function monthlySeries(state, endMonth, count = 6) {
   });
 }
 
-/** Saídas do mês agrupadas por categoria, ordenadas da maior para a menor. */
-export function expensesByCategory(state, month) {
-  const totals = new Map();
-  for (const t of state.transactions) {
-    if (t.type !== 'expense' || !inMonth(t, month)) continue;
-    totals.set(t.category, (totals.get(t.category) ?? 0) + t.amount);
+function isCardTx(t, instMap) {
+  if (t.paymentMethod === 'card') return true;
+  if (t.installmentId) {
+    const inst = instMap.get(t.installmentId);
+    if (inst?.card && inst.card !== 'sem-cartao') return true;
   }
-  return [...totals]
+  return false;
+}
+
+function formatCategoryTotals(totalsMap) {
+  return [...totalsMap]
     .map(([id, total]) => ({ ...getCategory('expense', id), total }))
     .sort((a, b) => b.total - a.total);
+}
+
+/** Saídas em dinheiro / Pix / débito / contas no mês agrupadas por categoria. */
+export function cashExpensesByCategory(state, month) {
+  const instMap = new Map((state.installments ?? []).map((i) => [i.id, i]));
+  const totals = new Map();
+  for (const t of state.transactions) {
+    if (t.type !== 'expense' || !inMonth(t, month) || isCardTx(t, instMap)) continue;
+    totals.set(t.category, (totals.get(t.category) ?? 0) + t.amount);
+  }
+  return formatCategoryTotals(totals);
+}
+
+/** Gastos no cartão no mês (parcelas do mês em cartões + saídas avulsas no cartão) agrupados por categoria. */
+export function cardExpensesByCategory(state, month) {
+  const totals = new Map();
+
+  for (const inst of state.installments ?? []) {
+    if (!inst.card || inst.card === 'sem-cartao') continue;
+    const n = monthDiff(inst.firstMonth, month) + 1;
+    if (n < 1 || n > inst.totalInstallments) continue;
+    totals.set(inst.category, (totals.get(inst.category) ?? 0) + inst.installmentAmount);
+  }
+
+  for (const t of state.transactions) {
+    if (t.type !== 'expense' || !inMonth(t, month) || t.installmentId) continue;
+    if (t.paymentMethod !== 'card') continue;
+    totals.set(t.category, (totals.get(t.category) ?? 0) + t.amount);
+  }
+
+  return formatCategoryTotals(totals);
+}
+
+/** Todas as saídas do mês (dinheiro + cartão, sem duplicar parcelas pagas) agrupadas por categoria. */
+export function expensesByCategory(state, month) {
+  const totals = new Map();
+  for (const item of [...cashExpensesByCategory(state, month), ...cardExpensesByCategory(state, month)]) {
+    totals.set(item.id, (totals.get(item.id) ?? 0) + item.total);
+  }
+  return formatCategoryTotals(totals);
 }
 
 /* ------------------------------------------------------------------ */

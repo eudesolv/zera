@@ -59,6 +59,7 @@ function renderResults(ctx) {
               <strong>${escapeHtml(t.description)}
                 ${t.billId ? `<span class="pill" title="Pagamento de conta mensal">${icon('calendar')}Conta</span>` : ''}
                 ${t.installmentId ? `<span class="pill" title="Pagamento de parcela">${icon('card')}Parcela</span>` : ''}
+                ${!t.installmentId && t.type === 'expense' && t.paymentMethod === 'card' ? `<span class="pill" title="Pago no cartão">${icon('card')}Cartão</span>` : ''}
               </strong>
               <span class="muted">${categoryTag(t.type, t.category)}${t.notes ? ` • ${escapeHtml(t.notes)}` : ''}</span>
             </div>

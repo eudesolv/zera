@@ -6,6 +6,8 @@ import { createStore, storageKeyForUser } from '../src/js/store.js';
 import { createAuth, DEFAULT_ADMIN_USER } from '../src/js/services/auth.js';
 import {
   monthSummary,
+  cashExpensesByCategory,
+  cardExpensesByCategory,
   billsForMonth,
   billsSummary,
   installmentInfo,
@@ -201,6 +203,42 @@ test('parcelamentos agrupados por cartão e marcação de cartão pago', () => {
   cards = cardsSummaryForInstallments(store.getState(), '2026-11', '2026-11-10');
   assert.equal(cards[0].isPaid, false);
   assert.equal(monthSummary(store.getState(), '2026-11').expense, 0);
+});
+
+test('gastos por categoria separados entre dinheiro e cartão sem duplicar parcelas pagas', () => {
+  const store = createStore(memoryStorage());
+  // Gasto em dinheiro/Pix
+  store.addTransaction({ type: 'expense', description: 'Mercado', amount: 50000, category: 'alimentacao', paymentMethod: 'cash', date: '2026-11-05' });
+  // Gasto avulso no cartão
+  store.addTransaction({ type: 'expense', description: 'Restaurante', amount: 12000, category: 'alimentacao', paymentMethod: 'card', date: '2026-11-08' });
+  // Parcelamento no cartão Nubank (parcela de R$ 300,00 em 2026-11)
+  store.addInstallment({
+    description: 'Notebook',
+    category: 'compras',
+    card: 'nubank',
+    installmentAmount: 30000,
+    totalInstallments: 10,
+    paidInstallments: 0,
+    firstMonth: '2026-11',
+    dueDay: 15,
+  });
+
+  // Antes de pagar a fatura, o gráfico do cartão já mostra os R$ 300 (compras) + R$ 120 (alimentação)
+  let cashCats = cashExpensesByCategory(store.getState(), '2026-11');
+  let cardCats = cardExpensesByCategory(store.getState(), '2026-11');
+  assert.equal(cashCats.length, 1);
+  assert.equal(cashCats[0].total, 50000);
+  assert.equal(cardCats.length, 2);
+  assert.equal(cardCats.find((c) => c.id === 'compras').total, 30000);
+  assert.equal(cardCats.find((c) => c.id === 'alimentacao').total, 12000);
+
+  // Após marcar o cartão como pago, NÃO duplica nem vaza para o gráfico de dinheiro
+  store.payCardMonth('nubank', '2026-11', { date: '2026-11-15', register: true });
+  cashCats = cashExpensesByCategory(store.getState(), '2026-11');
+  cardCats = cardExpensesByCategory(store.getState(), '2026-11');
+  assert.equal(cashCats.length, 1);
+  assert.equal(cashCats[0].total, 50000);
+  assert.equal(cardCats.find((c) => c.id === 'compras').total, 30000);
 });
 
 test('autenticação multi-contas, sessão persistente e acesso de admin', async () => {

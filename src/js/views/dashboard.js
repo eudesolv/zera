@@ -2,8 +2,8 @@
  * Tela: Visão geral (dashboard).
  */
 import {
-  balanceUntil, billsForMonth, billsSummary, expensesByCategory, installmentsSummary,
-  monthlySeries, monthSummary, obligationsTimeline, piggySummary, sortTransactions, totalAccountMoney, upcomingDues,
+  balanceUntil, billsForMonth, billsSummary, cardExpensesByCategory, cashExpensesByCategory,
+  installmentsSummary, monthlySeries, monthSummary, obligationsTimeline, piggySummary, sortTransactions, totalAccountMoney, upcomingDues,
 } from '../services/finance.js';
 import { areaRunwayChart, barChart, donutChart } from '../ui/charts.js';
 import {
@@ -50,18 +50,17 @@ function renderRecent(ctx) {
     </li>`).join('')}</ul>`;
 }
 
-function renderCategories(ctx) {
-  const cats = expensesByCategory(ctx.state, ctx.month);
+function renderCategoryDonut(cats, { emptyIcon = 'scale', emptyTitle, emptyText }) {
   const total = cats.reduce((a, c) => a + c.total, 0);
   if (!cats.length) {
-    return emptyState({ icon: 'scale', title: 'Sem saídas neste mês', text: 'Os gastos por categoria aparecerão aqui.' });
+    return emptyState({ icon: emptyIcon, title: emptyTitle, text: emptyText });
   }
   const top = cats.slice(0, 6);
   const rest = cats.slice(6);
   if (rest.length) top.push({ id: 'rest', label: 'Demais', color: '#475569', total: rest.reduce((a, c) => a + c.total, 0) });
   return `
     <div class="category-chart">
-      ${donutChart({ items: top.map((c) => ({ label: c.label, value: c.total, color: c.color })), centerTitle: 'Total', centerValue: formatMoney(total) })}
+      ${donutChart({ size: 184, thickness: 22, items: top.map((c) => ({ label: c.label, value: c.total, color: c.color })), centerTitle: 'Total', centerValue: formatMoney(total) })}
       <ul class="legend">${top.map((c) => `
         <li>
           <i style="--cat:${c.color}"></i>
@@ -146,24 +145,51 @@ export const dashboardView = {
         })}
       </section>
 
-      <section class="grid grid--2-1">
+      <article class="card card--chart-sm">
+        <header class="card__header">
+          <div><h2 class="card__title">Entradas x Saídas</h2><p class="card__subtitle">Últimos 6 meses</p></div>
+          <div class="chart-legend"><span class="dot dot--income"></span>Entradas<span class="dot dot--expense"></span>Saídas</div>
+        </header>
+        ${barChart({
+          labels: series.map((s) => monthShort(s.month)),
+          series: [
+            { name: 'Entradas', className: 'is-income', values: series.map((s) => s.income) },
+            { name: 'Saídas', className: 'is-expense', values: series.map((s) => s.expense) },
+          ],
+          width: 960,
+          height: 150,
+          highlight: series.length - 1,
+          className: 'chart--compact',
+        })}
+      </article>
+
+      <section class="grid grid--2">
         <article class="card">
           <header class="card__header">
-            <div><h2 class="card__title">Entradas x Saídas</h2><p class="card__subtitle">Últimos 6 meses</p></div>
-            <div class="chart-legend"><span class="dot dot--income"></span>Entradas<span class="dot dot--expense"></span>Saídas</div>
+            <div>
+              <h2 class="card__title">Gastos por categoria • Dinheiro / Pix</h2>
+              <p class="card__subtitle">Saídas em dinheiro, Pix, débito e contas em ${monthLabel(month)}</p>
+            </div>
           </header>
-          ${barChart({
-            labels: series.map((s) => monthShort(s.month)),
-            series: [
-              { name: 'Entradas', className: 'is-income', values: series.map((s) => s.income) },
-              { name: 'Saídas', className: 'is-expense', values: series.map((s) => s.expense) },
-            ],
-            highlight: series.length - 1,
+          ${renderCategoryDonut(cashExpensesByCategory(state, month), {
+            emptyIcon: 'wallet',
+            emptyTitle: 'Sem gastos em dinheiro neste mês',
+            emptyText: 'As saídas pagas em dinheiro, Pix ou débito aparecerão aqui.',
           })}
         </article>
         <article class="card">
-          <header class="card__header"><div><h2 class="card__title">Gastos por categoria</h2><p class="card__subtitle">${monthLabel(month)}</p></div></header>
-          ${renderCategories(ctx)}
+          <header class="card__header">
+            <div>
+              <h2 class="card__title">Gastos por categoria • Cartão</h2>
+              <p class="card__subtitle">Parcelas do mês nos cartões e compras à vista no crédito em ${monthLabel(month)}</p>
+            </div>
+            <a class="link" href="#/parcelas">Ver cartões</a>
+          </header>
+          ${renderCategoryDonut(cardExpensesByCategory(state, month), {
+            emptyIcon: 'card',
+            emptyTitle: 'Sem gastos no cartão neste mês',
+            emptyText: 'As categorias dos seus parcelamentos e compras no cartão aparecerão aqui.',
+          })}
         </article>
       </section>
 

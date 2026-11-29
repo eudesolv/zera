@@ -46,7 +46,7 @@ const fillSelect = (select, options, selected) => {
 /* ------------------------------------------------------------------ */
 
 export function openTransactionForm(store, { tx = null, type = 'expense', date = todayISO() } = {}) {
-  const current = tx ?? { type, description: '', amount: 0, category: '', date, notes: '' };
+  const current = tx ?? { type, description: '', amount: 0, category: '', paymentMethod: 'cash', date, notes: '' };
   const linked = tx?.billId ? 'uma conta mensal' : tx?.installmentId ? 'um parcelamento' : '';
 
   openModal({
@@ -60,21 +60,50 @@ export function openTransactionForm(store, { tx = null, type = 'expense', date =
         field({ label: 'Valor', name: 'amount', type: 'money', value: centsToInput(current.amount) }),
         field({ label: 'Data', name: 'date', type: 'date', value: current.date }),
       )}
-      ${field({ label: 'Categoria', name: 'category', type: 'select', value: current.category, options: categoryOptions(current.type) })}
+      <div data-payment-wrap ${current.type !== 'expense' || tx?.installmentId ? 'hidden' : ''}>
+        ${row(
+          field({ label: 'Categoria', name: 'category', type: 'select', value: current.category, options: categoryOptions(current.type) }),
+          field({
+            label: 'Pago com',
+            name: 'paymentMethod',
+            type: 'select',
+            value: current.paymentMethod || 'cash',
+            options: [
+              { value: 'cash', label: 'Dinheiro / Pix / Débito' },
+              { value: 'card', label: 'Cartão de crédito' },
+            ],
+          }),
+        )}
+      </div>
+      <div data-income-cat-wrap ${current.type === 'expense' && !tx?.installmentId ? 'hidden' : ''}>
+        ${field({ label: 'Categoria', name: 'categoryAlt', type: 'select', value: current.category, options: categoryOptions(current.type) })}
+      </div>
       ${field({ label: 'Observações', name: 'notes', type: 'textarea', value: current.notes, attrs: 'maxlength="300" placeholder="Opcional"' })}
     `,
     onOpen(form) {
+      const payWrap = form.querySelector('[data-payment-wrap]');
+      const incCatWrap = form.querySelector('[data-income-cat-wrap]');
       form.addEventListener('change', (e) => {
-        if (e.target.name === 'type') fillSelect(form.elements.category, categoryOptions(e.target.value));
+        if (e.target.name === 'type') {
+          const nextType = e.target.value;
+          const opts = categoryOptions(nextType);
+          fillSelect(form.elements.category, opts);
+          fillSelect(form.elements.categoryAlt, opts);
+          const showPay = nextType === 'expense' && !tx?.installmentId;
+          payWrap.hidden = !showPay;
+          incCatWrap.hidden = showPay;
+        }
       });
     },
     onSubmit(data) {
+      const isExpenseWithMethod = data.type === 'expense' && !tx?.installmentId;
       const payload = {
         type: data.type,
         description: requireText(data.description, 'uma descrição'),
         amount: requireMoney(data.amount),
         date: requireText(data.date, 'a data'),
-        category: data.category,
+        category: isExpenseWithMethod ? data.category : data.categoryAlt,
+        paymentMethod: isExpenseWithMethod ? data.paymentMethod : (tx?.paymentMethod || 'cash'),
         notes: data.notes,
       };
       if (tx) {
