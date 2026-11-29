@@ -41,12 +41,12 @@ export function renderAuthScreen(auth) {
 
         <form id="auth-form" class="auth-form" novalidate>
           ${authMode === 'register'
-            ? field({ label: 'Seu nome', name: 'name', attrs: 'autofocus maxlength="50" placeholder="Ex.: João Silva"' })
+            ? field({ label: 'Seu nome', name: 'name', attrs: 'autofocus maxlength="50" placeholder="Ex.: Natalia"' })
             : ''}
           ${field({
             label: 'Login (usuário)',
             name: 'username',
-            attrs: `${authMode === 'login' ? 'autofocus' : ''} maxlength="24" placeholder="Ex.: joao"`,
+            attrs: `${authMode === 'login' ? 'autofocus' : ''} maxlength="24" placeholder="Ex.: natalia"`,
           })}
           ${field({
             label: 'Senha',
