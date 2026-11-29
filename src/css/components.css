@@ -490,6 +490,7 @@ input[type='date'].input, input[type='month'].input { cursor: pointer; }
 
 /* ---------- Gráficos ---------- */
 .chart { display: block; width: 100%; height: auto; overflow: visible; }
+.chart--compact { max-height: 155px; }
 .chart__grid { stroke: var(--chart-grid); stroke-dasharray: 3 4; }
 .chart__axis { font-size: 11px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
 .chart__label { font-size: 12px; font-weight: 600; fill: var(--text-2); }

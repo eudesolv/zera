@@ -61,6 +61,61 @@
 .list-item--bill .list-item__actions { min-width: 180px; justify-content: flex-end; }
 
 /* ---------- Parcelamentos ---------- */
+.card--chart-sm { padding: 16px 20px; }
+.card--chart-sm .card__header { margin-bottom: 8px; }
+
+.inst-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.inst-card__tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.card-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--card);
+  background: color-mix(in srgb, var(--card) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--card) 28%, transparent);
+  border-radius: var(--radius-full);
+}
+.card-pill .icon { width: 12px; height: 12px; }
+
+.card-summary-item.is-paid {
+  background: color-mix(in srgb, var(--income) 7%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--income) 22%, transparent);
+}
+.card-summary-item .list-item__actions {
+  min-width: 155px;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.paid-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--income);
+  background: var(--income-soft);
+  border-radius: var(--radius-full);
+}
+.paid-tag .icon { width: 15px; height: 15px; }
+
 .inst-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
 .inst-card {
   display: flex;

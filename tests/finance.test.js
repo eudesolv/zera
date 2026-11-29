@@ -11,6 +11,7 @@ import {
   installmentInfo,
   installmentsSummary,
   installmentProjection,
+  cardsSummaryForInstallments,
   obligationsTimeline,
   piggySummary,
   totalAccountMoney,
@@ -157,6 +158,49 @@ test('cofrinho soma no total em conta sem entrar no total de gastos', () => {
   assert.equal(piggy.goalProgress, 0.5);
   // Total em conta = saldo livre (R$ 4.000,00) + cofrinho (R$ 1.200,00) = R$ 5.200,00
   assert.equal(totalAccountMoney(state, '2026-11'), 400000 + 120000);
+});
+
+test('parcelamentos agrupados por cartão e marcação de cartão pago', () => {
+  const store = createStore(memoryStorage());
+  store.addInstallment({
+    description: 'Geladeira',
+    category: 'moradia',
+    card: 'nubank',
+    installmentAmount: 30000,
+    totalInstallments: 10,
+    paidInstallments: 1,
+    firstMonth: '2026-10',
+    dueDay: 10,
+  }); // total colocado = 300.000, parcela 2 em 2026-11
+  store.addInstallment({
+    description: 'Fone',
+    category: 'compras',
+    card: 'nubank',
+    installmentAmount: 10000,
+    totalInstallments: 5,
+    paidInstallments: 0,
+    firstMonth: '2026-11',
+    dueDay: 10,
+  }); // total colocado = 50.000, parcela 1 em 2026-11
+
+  let cards = cardsSummaryForInstallments(store.getState(), '2026-11', '2026-11-05');
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].totalPlaced, 350000); // R$ 3.500,00 colocado no cartão
+  assert.equal(cards[0].monthTotal, 40000);   // R$ 400,00 no mês
+  assert.equal(cards[0].isPaid, false);
+
+  // Marca o cartão como pago em 2026-11
+  store.payCardMonth('nubank', '2026-11', { date: '2026-11-10', register: true });
+  cards = cardsSummaryForInstallments(store.getState(), '2026-11', '2026-11-10');
+  assert.equal(cards[0].isPaid, true);
+  assert.equal(cards[0].monthPending, 0);
+  assert.equal(monthSummary(store.getState(), '2026-11').expense, 40000);
+
+  // Desfaz o pagamento do cartão no mês
+  store.unpayCardMonth('nubank', '2026-11');
+  cards = cardsSummaryForInstallments(store.getState(), '2026-11', '2026-11-10');
+  assert.equal(cards[0].isPaid, false);
+  assert.equal(monthSummary(store.getState(), '2026-11').expense, 0);
 });
 
 test('autenticação multi-contas, sessão persistente e acesso de admin', async () => {

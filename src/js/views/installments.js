@@ -1,18 +1,71 @@
 /**
- * Tela: Parcelamentos — quanto ainda falta pagar.
+ * Tela: Parcelamentos — quanto ainda falta pagar e gestão por cartão.
  */
-import { installmentInfo, installmentProjection, installmentsSummary } from '../services/finance.js';
+import { getCard } from '../config/cards.js';
+import {
+  cardsSummaryForInstallments, installmentInfo, installmentProjection, installmentsSummary,
+} from '../services/finance.js';
 import { barChart } from '../ui/charts.js';
 import {
   button, categoryIcon, categoryTag, dueText, emptyState, iconButton, money, pageHeader, progressBar, statCard, statusBadge,
 } from '../ui/components.js';
 import {
-  deleteInstallment, openInstallmentForm, openPayInstallmentForm, undoInstallment,
+  deleteInstallment, openInstallmentForm, openPayCardForm, openPayInstallmentForm, undoInstallment, unpayCardMonthDialog,
 } from '../ui/dialogs.js';
 import { icon } from '../ui/icons.js';
 import { escapeHtml, monthLabel, monthShort, plural } from '../utils.js';
 
-let tab = 'active';
+let tab = 'active'; // 'active' | 'card-paid' | 'finished' | 'all'
+let cardFilter = 'all';
+
+function cardPill(cardValue) {
+  const c = getCard(cardValue);
+  return `<span class="card-pill" style="--card:${c.color}">${icon('card')}${escapeHtml(c.label)}</span>`;
+}
+
+function renderCardSummarySection(cards, ctx) {
+  if (!cards.length) return '';
+  const { month } = ctx;
+
+  return `
+    <article class="card">
+      <header class="card__header">
+        <div>
+          <h2 class="card__title">Cartões utilizados • Cartão pago</h2>
+          <p class="card__subtitle">Veja todo o valor colocado em cada cartão e marque a fatura de <strong>${monthLabel(month)}</strong> como paga</p>
+        </div>
+      </header>
+      <ul class="list list--card card-summary-list">
+        ${cards.map((cg) => `
+          <li class="list-item card-summary-item ${cg.isPaid ? 'is-paid' : ''}">
+            <span class="cat-icon" style="--cat:${cg.card.color}">${icon('card')}</span>
+            <div class="list-item__main">
+              <strong>
+                ${escapeHtml(cg.card.label)}
+                ${cg.isPaid ? `<span class="badge badge--success">${icon('check')}Cartão pago</span>` : ''}
+              </strong>
+              <span class="muted">
+                ${plural(cg.count, 'parcelamento')} •
+                Fatura em ${monthShort(month)}: <b>${money(cg.monthTotal)}</b> •
+                Falta no cartão: ${money(cg.totalRemaining)}
+              </span>
+            </div>
+            <div class="list-item__end">
+              <span class="small muted">Total colocado no cartão</span>
+              <strong>${money(cg.totalPlaced)}</strong>
+            </div>
+            <div class="list-item__actions">
+              ${cg.monthPending > 0
+                ? `<button type="button" class="btn btn--success btn--sm" data-action="pay-card" data-card="${escapeHtml(cg.cardKey)}">${icon('check')}<span>Cartão pago</span></button>`
+                : `
+                  <span class="paid-tag">${icon('checkCircle')}Cartão pago</span>
+                  ${cg.canUndoMonth ? iconButton('undo', { action: 'unpay-card', label: 'Desfazer pagamento do mês', attrs: `data-card="${escapeHtml(cg.cardKey)}"` }) : ''}
+                `}
+            </div>
+          </li>`).join('')}
+      </ul>
+    </article>`;
+}
 
 function renderCard(inst, ctx) {
   const info = installmentInfo(inst, ctx.today);
@@ -23,7 +76,10 @@ function renderCard(inst, ctx) {
         ${categoryIcon('expense', inst.category, 'cat-icon--lg')}
         <div class="inst-card__title">
           <h3>${escapeHtml(inst.description)}</h3>
-          ${categoryTag('expense', inst.category)}
+          <div class="inst-card__tags">
+            ${cardPill(inst.card)}
+            ${categoryTag('expense', inst.category)}
+          </div>
         </div>
         <div class="inst-card__menu">
           ${iconButton('edit', { action: 'edit-inst', label: 'Editar', attrs: `data-id="${inst.id}"` })}
@@ -80,28 +136,52 @@ export const installmentsView = {
     const { state, month, today } = ctx;
     const s = installmentsSummary(state, month, today);
     const projection = installmentProjection(state, month, 12);
+    const cardGroups = cardsSummaryForInstallments(state, month, today);
+    const paidCardKeys = new Set(cardGroups.filter((c) => c.isPaid).map((c) => c.cardKey));
+
+    if (cardFilter !== 'all' && !cardGroups.some((c) => c.cardKey === cardFilter)) {
+      cardFilter = 'all';
+    }
+
     const withInfo = state.installments.map((inst) => ({ inst, info: installmentInfo(inst, today) }));
     const shown = withInfo
-      .filter(({ info }) => (tab === 'all' ? true : tab === 'active' ? !info.finished : info.finished))
+      .filter(({ inst }) => cardFilter === 'all' || (inst.card || 'sem-cartao') === cardFilter)
+      .filter(({ inst, info }) => {
+        if (tab === 'all') return true;
+        if (tab === 'active') return !info.finished;
+        if (tab === 'card-paid') return paidCardKeys.has(inst.card || 'sem-cartao');
+        return info.finished;
+      })
       .sort((a, b) => (a.info.finished - b.info.finished) || (a.info.nextDueDate ?? a.info.endMonth).localeCompare(b.info.nextDueDate ?? b.info.endMonth));
 
-    const tabs = [['active', `Ativos (${s.activeCount})`], ['finished', `Quitados (${s.finishedCount})`], ['all', 'Todos']];
+    const paidCardsCount = cardGroups.filter((c) => c.isPaid).length;
+    const tabs = [
+      ['active', `Ativos (${s.activeCount})`],
+      ['card-paid', `Cartão pago (${paidCardsCount})`],
+      ['finished', `Quitados (${s.finishedCount})`],
+      ['all', 'Todos'],
+    ];
 
     const content = !state.installments.length
       ? emptyState({
         icon: 'card',
         title: 'Nenhum parcelamento cadastrado',
-        text: 'Cadastre compras parceladas, financiamentos ou empréstimos e veja quanto ainda falta pagar.',
+        text: 'Cadastre compras parceladas, selecione o cartão utilizado e veja quanto ainda falta pagar.',
         actions: button('Novo parcelamento', { action: 'new-inst', ic: 'plus' }),
       })
       : shown.length
         ? `<div class="inst-grid">${shown.map(({ inst }) => renderCard(inst, ctx)).join('')}</div>`
-        : emptyState({ icon: 'checkCircle', title: tab === 'active' ? 'Nenhum parcelamento ativo' : 'Nenhum parcelamento quitado ainda' });
+        : emptyState({
+          icon: 'checkCircle',
+          title: tab === 'card-paid'
+            ? 'Nenhum cartão marcado como pago neste mês'
+            : (tab === 'active' ? 'Nenhum parcelamento ativo' : 'Nenhum parcelamento quitado ainda'),
+        });
 
     return `
       ${pageHeader({
         title: 'Parcelamentos',
-        subtitle: 'Acompanhe quanto ainda falta pagar',
+        subtitle: 'Acompanhe quanto ainda falta pagar e os valores colocados em cada cartão',
         actions: button('Novo parcelamento', { action: 'new-inst', ic: 'plus' }),
       })}
       <section class="stats">
@@ -111,20 +191,37 @@ export const installmentsView = {
         ${statCard({ label: 'Livre das parcelas em', icon: 'sparkles', variant: 'income', value: `<span>${s.lastEndMonth ? monthShort(s.lastEndMonth) : '—'}</span>`, footer: s.lastEndMonth ? monthLabel(s.lastEndMonth) : 'Sem parcelas ativas' })}
       </section>
       ${s.activeCount ? `
-        <article class="card">
-          <header class="card__header"><div><h2 class="card__title">Projeção de parcelas</h2><p class="card__subtitle">Valor em aberto nos próximos 12 meses a partir de ${monthLabel(month)}</p></div></header>
+        <article class="card card--chart-sm">
+          <header class="card__header"><div><h2 class="card__title">Projeção de parcelas</h2><p class="card__subtitle">Próximos 12 meses a partir de ${monthLabel(month)}</p></div></header>
           ${barChart({
             labels: projection.map((p) => monthShort(p.month)),
             series: [{ name: 'Parcelas', className: 'is-violet', values: projection.map((p) => p.total) }],
-            height: 200,
+            width: 960,
+            height: 140,
             highlight: 0,
+            className: 'chart--compact',
           })}
         </article>` : ''}
+      ${renderCardSummarySection(cardGroups, ctx)}
       ${state.installments.length ? `
-        <div class="tabs" role="tablist">
-          ${tabs.map(([id, label]) => `<button type="button" role="tab" class="tab ${tab === id ? 'is-active' : ''}" data-action="tab" data-tab="${id}" aria-selected="${tab === id}">${label}</button>`).join('')}
+        <div class="inst-toolbar">
+          <div class="tabs" role="tablist">
+            ${tabs.map(([id, label]) => `<button type="button" role="tab" class="tab ${tab === id ? 'is-active' : ''}" data-action="tab" data-tab="${id}" aria-selected="${tab === id}">${label}</button>`).join('')}
+          </div>
+          ${cardGroups.length > 1 ? `
+            <select class="input input--auto" data-filter="card" aria-label="Filtrar por cartão">
+              <option value="all" ${cardFilter === 'all' ? 'selected' : ''}>Todos os cartões</option>
+              ${cardGroups.map((cg) => `<option value="${escapeHtml(cg.cardKey)}" ${cardFilter === cg.cardKey ? 'selected' : ''}>${escapeHtml(cg.card.label)} (${money(cg.totalPlaced).replace(/<[^>]+>/g, '')})</option>`).join('')}
+            </select>` : ''}
         </div>` : ''}
       ${content}`;
+  },
+
+  onFilter(el, ctx) {
+    if (el.dataset.filter === 'card') {
+      cardFilter = el.value;
+      ctx.rerender();
+    }
   },
 
   actions: {
@@ -132,6 +229,16 @@ export const installmentsView = {
     tab: (el, ctx) => {
       tab = el.dataset.tab;
       ctx.rerender();
+    },
+    'pay-card': (el, ctx) => {
+      const groups = cardsSummaryForInstallments(ctx.state, ctx.month, ctx.today);
+      const cg = groups.find((g) => g.cardKey === el.dataset.card);
+      if (cg) openPayCardForm(ctx.store, cg, ctx.month, ctx.today);
+    },
+    'unpay-card': (el, ctx) => {
+      const groups = cardsSummaryForInstallments(ctx.state, ctx.month, ctx.today);
+      const cg = groups.find((g) => g.cardKey === el.dataset.card);
+      if (cg) unpayCardMonthDialog(ctx.store, cg, ctx.month);
     },
     'pay-inst': (el, ctx) => {
       const inst = ctx.state.installments.find((i) => i.id === el.dataset.id);

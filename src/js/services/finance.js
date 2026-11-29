@@ -3,6 +3,7 @@
  * Todas as funções são PURAS (não acessam DOM nem storage), o que permite
  * testá-las facilmente com `node --test`.
  */
+import { getCard } from '../config/cards.js';
 import { getCategory } from '../config/categories.js';
 import {
   addMonths, dueDateFor, monthDiff, parseISODate, sum, todayISO, toISODate,
@@ -276,6 +277,69 @@ export function installmentProjection(state, fromMonth, count = 12) {
     });
     return { month, total };
   });
+}
+
+/**
+ * Agrupa todos os parcelamentos por cartão utilizado, calculando todo o valor
+ * colocado em cada cartão, quanto falta, o valor da fatura no `month` e se o
+ * cartão já está pago ("Cartão pago").
+ */
+export function cardsSummaryForInstallments(state, month, today = todayISO()) {
+  const groups = new Map();
+
+  for (const inst of state.installments) {
+    const rawKey = inst.card || 'sem-cartao';
+    if (!groups.has(rawKey)) {
+      groups.set(rawKey, { cardKey: rawKey, card: getCard(rawKey), items: [] });
+    }
+    groups.get(rawKey).items.push({ inst, info: installmentInfo(inst, today) });
+  }
+
+  return [...groups.values()]
+    .map(({ cardKey, card, items }) => {
+      const totalPlaced = sum(items, (x) => x.info.totalAmount);
+      const totalPaid = sum(items, (x) => x.info.paidAmount);
+      const totalRemaining = sum(items, (x) => x.info.remainingAmount);
+      const activeCount = items.filter((x) => !x.info.finished).length;
+
+      let monthTotal = 0;
+      let monthPaid = 0;
+      let monthPending = 0;
+      let monthCount = 0;
+      let canUndoMonth = false;
+
+      for (const { inst } of items) {
+        const n = monthDiff(inst.firstMonth, month) + 1;
+        if (n < 1 || n > inst.totalInstallments) continue;
+        monthCount += 1;
+        monthTotal += inst.installmentAmount;
+        if (inst.paidInstallments >= n) {
+          monthPaid += inst.installmentAmount;
+          if (inst.paidInstallments === n) canUndoMonth = true;
+        } else {
+          monthPending += inst.installmentAmount;
+        }
+      }
+
+      const isPaid = monthCount > 0 ? monthPending === 0 : totalRemaining === 0;
+
+      return {
+        cardKey,
+        card,
+        count: items.length,
+        activeCount,
+        totalPlaced,
+        totalPaid,
+        totalRemaining,
+        monthCount,
+        monthTotal,
+        monthPaid,
+        monthPending,
+        isPaid,
+        canUndoMonth,
+      };
+    })
+    .sort((a, b) => (a.isPaid - b.isPaid) || (b.totalPlaced - a.totalPlaced));
 }
 
 /* ------------------------------------------------------------------ */

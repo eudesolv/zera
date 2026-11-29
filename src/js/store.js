@@ -7,7 +7,8 @@
  * - Expõe "ações" que são a ÚNICA forma de alterar os dados;
  * - Notifica os assinantes (a interface) a cada alteração.
  */
-import { uid, todayISO, monthKey } from './utils.js';
+import { PRESET_CARDS } from './config/cards.js';
+import { uid, todayISO, monthKey, monthDiff } from './utils.js';
 
 export const STORAGE_KEY = 'zera:data';
 export const LEGACY_STORAGE_KEY = 'zera:data';
@@ -24,6 +25,7 @@ export const createEmptyState = () => ({
   transactions: [],
   bills: [],
   installments: [],
+  customCards: [],
   piggy: { goal: 0, entries: [] },
   settings: { theme: 'dark', privacy: false },
   updatedAt: null,
@@ -98,6 +100,7 @@ export function normalizeInstallment(raw) {
     id: str(raw.id) || uid(),
     description: str(raw.description) || 'Compra parcelada',
     category: str(raw.category) || 'compras',
+    card: str(raw.card) || 'sem-cartao',
     installmentAmount: Math.abs(int(raw.installmentAmount)),
     totalInstallments: total,
     paidInstallments: clamp(int(raw.paidInstallments), 0, total),
@@ -131,6 +134,9 @@ export function normalizeState(raw) {
     transactions: list(raw.transactions, normalizeTransaction),
     bills: list(raw.bills, normalizeBill),
     installments: list(raw.installments, normalizeInstallment),
+    customCards: Array.isArray(raw.customCards)
+      ? [...new Set(raw.customCards.map((c) => str(c)).filter(Boolean))]
+      : [],
     piggy: {
       goal: Math.max(0, int(raw.piggy?.goal, 0)),
       entries: list(raw.piggy?.entries, normalizePiggyEntry),
@@ -309,6 +315,9 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
     addInstallment: (data) =>
       commit((s) => {
         const inst = normalizeInstallment({ ...data, id: uid(), createdAt: new Date().toISOString() });
+        if (inst.card && !PRESET_CARDS.some((c) => c.id === inst.card.toLowerCase()) && !s.customCards.includes(inst.card)) {
+          s.customCards.push(inst.card);
+        }
         s.installments.push(inst);
         return inst;
       }),
@@ -317,6 +326,9 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
       commit((s) => {
         const inst = findOrThrow(s.installments, id, 'Parcelamento');
         Object.assign(inst, normalizeInstallment({ ...inst, ...data, id }));
+        if (inst.card && !PRESET_CARDS.some((c) => c.id === inst.card.toLowerCase()) && !s.customCards.includes(inst.card)) {
+          s.customCards.push(inst.card);
+        }
         return inst;
       }),
 
@@ -359,6 +371,44 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
         const number = inst.paidInstallments;
         removeTx(s, (t) => t.installmentId === id && t.installmentNumber === number);
         inst.paidInstallments = number - 1;
+      }),
+
+    /** Marca como pagas todas as parcelas em aberto de um cartão no mês selecionado ("Cartão pago"). */
+    payCardMonth: (cardKey, monthKeyValue, { date: payDate, register = true } = {}) =>
+      commit((s) => {
+        const when = payDate || todayISO();
+        let paidCount = 0;
+        for (const inst of s.installments) {
+          if (inst.card !== cardKey) continue;
+          const number = monthDiff(inst.firstMonth, monthKeyValue) + 1;
+          if (number < 1 || number > inst.totalInstallments || inst.paidInstallments >= number) continue;
+          if (register) {
+            createTx(s, {
+              type: 'expense',
+              description: `${inst.description} (${number}/${inst.totalInstallments})`,
+              amount: inst.installmentAmount,
+              category: inst.category,
+              date: when,
+              installmentId: inst.id,
+              installmentNumber: number,
+            });
+          }
+          inst.paidInstallments = number;
+          paidCount += 1;
+        }
+        return paidCount;
+      }),
+
+    /** Desfaz o pagamento das parcelas de um cartão no mês selecionado. */
+    unpayCardMonth: (cardKey, monthKeyValue) =>
+      commit((s) => {
+        for (const inst of s.installments) {
+          if (inst.card !== cardKey) continue;
+          const number = monthDiff(inst.firstMonth, monthKeyValue) + 1;
+          if (number < 1 || number > inst.totalInstallments || inst.paidInstallments !== number) continue;
+          removeTx(s, (t) => t.installmentId === inst.id && t.installmentNumber === number);
+          inst.paidInstallments = number - 1;
+        }
       }),
 
     /* ---------- Cofrinho (dinheiro guardado) ---------- */

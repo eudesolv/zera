@@ -20,8 +20,8 @@ function niceMax(value) {
  * @param {{ name: string, className: string, values: number[] }[]} o.series  valores em centavos
  * @param {number} [o.highlight]  índice do grupo destacado
  */
-export function barChart({ labels, series, height = 240, highlight = -1 }) {
-  const W = 640;
+export function barChart({ labels, series, width = 640, height = 240, highlight = -1, className = '' }) {
+  const W = width;
   const H = height;
   const pad = { top: 16, right: 8, bottom: 30, left: 64 };
   const plotW = W - pad.left - pad.right;
@@ -56,7 +56,7 @@ export function barChart({ labels, series, height = 240, highlight = -1 }) {
     </g>`;
   }).join('');
 
-  return `<svg class="chart chart--bar" viewBox="0 0 ${W} ${H}" role="img" preserveAspectRatio="xMidYMid meet">${grid}${groups}</svg>`;
+  return `<svg class="chart chart--bar ${className}" viewBox="0 0 ${W} ${H}" role="img" preserveAspectRatio="xMidYMid meet">${grid}${groups}</svg>`;
 }
 
 /**

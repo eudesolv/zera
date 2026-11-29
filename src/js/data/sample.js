@@ -83,10 +83,10 @@ export function buildSampleData(today = todayISO()) {
   }
 
   const installments = [
-    { description: 'Notebook', category: 'compras', installmentAmount: 38990, totalInstallments: 10, start: -6 },
-    { description: 'Smartphone', category: 'compras', installmentAmount: 45000, totalInstallments: 12, start: -3 },
-    { description: 'Sofá', category: 'moradia', installmentAmount: 24990, totalInstallments: 6, start: -1 },
-    { description: 'Curso de inglês', category: 'educacao', installmentAmount: 19900, totalInstallments: 5, start: -8 },
+    { description: 'Notebook', category: 'compras', card: 'nubank', installmentAmount: 38990, totalInstallments: 10, start: -6 },
+    { description: 'Smartphone', category: 'compras', card: 'nubank', installmentAmount: 45000, totalInstallments: 12, start: -3 },
+    { description: 'Sofá', category: 'moradia', card: 'inter', installmentAmount: 24990, totalInstallments: 6, start: -1 },
+    { description: 'Curso de inglês', category: 'educacao', card: 'itau', installmentAmount: 19900, totalInstallments: 5, start: -8 },
   ].map(({ start, ...data }) => {
     const firstMonth = addMonths(current, start);
     const inst = {

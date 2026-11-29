@@ -2,6 +2,7 @@
  * Formulários (modais) de criação/edição/pagamento.
  * Centralizados aqui para poderem ser abertos de qualquer tela.
  */
+import { cardOptions } from '../config/cards.js';
 import { categoryOptions } from '../config/categories.js';
 import { installmentInfo } from '../services/finance.js';
 import {
@@ -204,8 +205,10 @@ export async function deleteBill(store, bill) {
 
 export function openInstallmentForm(store, { inst = null } = {}) {
   const thisMonth = monthKey();
+  const state = store.getState();
+  const options = cardOptions(state);
   const current = inst ?? {
-    description: '', category: 'compras', installmentAmount: 0, totalInstallments: 10,
+    description: '', category: 'compras', card: 'nubank', installmentAmount: 0, totalInstallments: 10,
     paidInstallments: 0, firstMonth: thisMonth, dueDay: 10, notes: '',
   };
 
@@ -215,6 +218,13 @@ export function openInstallmentForm(store, { inst = null } = {}) {
     submitLabel: inst ? 'Salvar alterações' : 'Adicionar parcelamento',
     body: `
       ${field({ label: 'Descrição', name: 'description', value: current.description, attrs: 'autofocus maxlength="60" placeholder="Ex.: Geladeira"' })}
+      ${row(
+        field({ label: 'Cartão utilizado', name: 'card', type: 'select', value: current.card || 'sem-cartao', options }),
+        field({ label: 'Categoria', name: 'category', type: 'select', value: current.category, options: categoryOptions('expense') }),
+      )}
+      <div data-custom-card-wrap hidden>
+        ${field({ label: 'Nome do outro cartão', name: 'customCard', value: '', attrs: 'maxlength="40" placeholder="Ex.: Will Bank, Porto Bank..."' })}
+      </div>
       ${segmented({
         name: 'mode', value: 'parcel', options: [
           { value: 'parcel', label: 'Informar valor da parcela' },
@@ -229,17 +239,22 @@ export function openInstallmentForm(store, { inst = null } = {}) {
         field({ label: 'Mês da 1ª parcela', name: 'firstMonth', type: 'month', value: current.firstMonth }),
         field({ label: 'Dia do vencimento', name: 'dueDay', type: 'number', value: current.dueDay, attrs: 'min="1" max="31" step="1"' }),
       )}
-      ${row(
-        field({ label: 'Parcelas já pagas', name: 'paidInstallments', type: 'number', value: current.paidInstallments, attrs: 'min="0" step="1"', hint: 'Sugerido automaticamente pelas datas.' }),
-        field({ label: 'Categoria', name: 'category', type: 'select', value: current.category, options: categoryOptions('expense') }),
-      )}
-      ${field({ label: 'Observações', name: 'notes', type: 'textarea', value: current.notes, attrs: 'maxlength="300" placeholder="Opcional (loja, cartão...)"' })}
+      ${field({ label: 'Parcelas já pagas', name: 'paidInstallments', type: 'number', value: current.paidInstallments, attrs: 'min="0" step="1"', hint: 'Sugerido automaticamente pelas datas.' })}
+      ${field({ label: 'Observações', name: 'notes', type: 'textarea', value: current.notes, attrs: 'maxlength="300" placeholder="Opcional (loja, observação...)"' })}
       <div class="preview" data-preview></div>
     `,
     onOpen(form) {
       const els = form.elements;
       let paidTouched = Boolean(inst);
       const valueLabel = form.querySelector(`label[for="${els.value.id}"]`);
+      const customWrap = form.querySelector('[data-custom-card-wrap]');
+
+      const syncCustomCard = () => {
+        const isCustom = els.card.value === '__custom__';
+        customWrap.hidden = !isCustom;
+        if (isCustom) els.customCard.focus();
+      };
+      els.card.addEventListener('change', syncCustomCard);
 
       const compute = () => {
         const n = Math.max(1, Number(els.totalInstallments.value) || 1);
@@ -280,9 +295,13 @@ export function openInstallmentForm(store, { inst = null } = {}) {
     onSubmit(data) {
       const totalInstallments = requireInt(data.totalInstallments, 'O número de parcelas', 1, 480);
       const value = requireMoney(data.value, data.mode === 'total' ? 'valor total' : 'valor da parcela');
+      const cardValue = data.card === '__custom__'
+        ? requireText(data.customCard, 'o nome do cartão')
+        : (data.card || 'sem-cartao');
       const payload = {
         description: requireText(data.description, 'uma descrição'),
         category: data.category,
+        card: cardValue,
         installmentAmount: data.mode === 'total' ? Math.round(value / totalInstallments) : value,
         totalInstallments,
         paidInstallments: requireInt(data.paidInstallments || 0, 'Parcelas já pagas', 0, totalInstallments),
@@ -299,6 +318,39 @@ export function openInstallmentForm(store, { inst = null } = {}) {
       }
     },
   });
+}
+
+export function openPayCardForm(store, cardGroup, month, today = todayISO()) {
+  if (cardGroup.monthPending <= 0) return;
+  const defaultDate = today.slice(0, 7) === month ? today : `${month}-10`;
+
+  openModal({
+    title: `Marcar ${cardGroup.card.label} como pago`,
+    subtitle: `Fatura de ${monthShort(month)}: ${formatMoney(cardGroup.monthPending)} • Total colocado no cartão: ${formatMoney(cardGroup.totalPlaced)}`,
+    submitLabel: 'Confirmar cartão pago',
+    body: `
+      ${field({ label: 'Data do pagamento', name: 'date', type: 'date', value: defaultDate, attrs: 'autofocus' })}
+      ${field({ label: 'Registrar parcelas como saída nos lançamentos', name: 'register', type: 'checkbox', value: true, hint: 'Recomendado: assim o valor pago entra no saldo do mês.' })}
+    `,
+    onSubmit(data) {
+      store.payCardMonth(cardGroup.cardKey, month, {
+        date: requireText(data.date, 'a data'),
+        register: data.register,
+      });
+      toast(`${cardGroup.card.label} marcado como cartão pago!`);
+    },
+  });
+}
+
+export async function unpayCardMonthDialog(store, cardGroup, month) {
+  const ok = await confirmDialog({
+    title: `Desfazer pagamento de ${cardGroup.card.label}?`,
+    message: `As parcelas de ${monthShort(month)} deste cartão voltarão a ficar em aberto e os lançamentos correspondentes serão removidos.`,
+    confirmLabel: 'Desfazer',
+  });
+  if (!ok) return;
+  store.unpayCardMonth(cardGroup.cardKey, month);
+  toast('Pagamento do cartão desfeito.', { type: 'info' });
 }
 
 export function openPayInstallmentForm(store, inst, today = todayISO()) {
