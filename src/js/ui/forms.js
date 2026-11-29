@@ -1,9 +1,26 @@
 /**
  * Helpers para montar campos de formulário em HTML.
  */
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, maskMoneyInput } from '../utils.js';
 
 let seq = 0;
+
+// Delegação global no documento garante que todo input monetário (em modal ou tela) receba os pontos "." em tempo real
+if (typeof document !== 'undefined' && !globalThis.__zeraMoneyMaskBound) {
+  globalThis.__zeraMoneyMaskBound = true;
+  const applyMask = (e) => {
+    const el = e.target;
+    if (!el || !(el.matches?.('[data-money-mask]') || el.closest?.('.input-money'))) return;
+    const formatted = maskMoneyInput(el.value);
+    if (el.value !== formatted) {
+      el.value = formatted;
+      const end = formatted.length;
+      try { el.setSelectionRange(end, end); } catch { /* ignora */ }
+    }
+  };
+  document.addEventListener('input', applyMask, true);
+  document.addEventListener('keyup', applyMask, true);
+}
 
 /**
  * @param {object} f
@@ -38,7 +55,7 @@ export function field({ label, name, type = 'text', value = '', options = [], hi
           <span class="check__label">${escapeHtml(label)}${hint ? `<small>${escapeHtml(hint)}</small>` : ''}</span>
         </label>`;
     case 'money':
-      control = `<div class="input-money"><span>R$</span><input id="${id}" name="${name}" class="input" type="text" inputmode="numeric" data-money-mask placeholder="0,00" value="${v}" autocomplete="off" ${attrs}></div>`;
+      control = `<div class="input-money"><span>R$</span><input id="${id}" name="${name}" class="input" type="text" inputmode="decimal" data-money-mask placeholder="0,00" value="${v}" autocomplete="off" ${attrs}></div>`;
       break;
     default:
       control = `<input id="${id}" name="${name}" class="input" type="${type}" value="${v}" autocomplete="off" ${attrs}>`;

@@ -37,7 +37,7 @@ const inputNumber = new Intl.NumberFormat('pt-BR', {
 
 /**
  * Converte o texto digitado pelo usuário em centavos.
- * Aceita "1.234,56", "1234,56", "1.234" (milhar pt-BR) e "1234.56". Retorna NaN se inválido.
+ * Aceita "10.000.000", "1.234,56", "1234,56", "1.234" e "1234.56". Retorna NaN se inválido.
  */
 export function toCents(value) {
   if (typeof value === 'number') return Math.round(value * 100);
@@ -46,7 +46,7 @@ export function toCents(value) {
   let normalized;
   if (raw.includes(',')) {
     normalized = raw.replace(/\./g, '').replace(',', '.');
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(raw)) {
+  } else if (/\.\d{3}(\.|$)/.test(raw)) {
     normalized = raw.replace(/\./g, '');
   } else {
     normalized = raw;
@@ -55,20 +55,30 @@ export function toCents(value) {
   return Number.isFinite(n) ? Math.round(n * 100) : NaN;
 }
 
-/** Centavos -> valor formatado pt-BR para preencher um <input> ("1.234,56"). */
-export const centsToInput = (cents) => (cents ? inputNumber.format(cents / 100) : '');
+const integerBR = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+
+/** Centavos -> valor formatado pt-BR para preencher um <input> ("1.500" ou "1.234,56"). */
+export function centsToInput(cents) {
+  if (!cents) return '';
+  if (cents % 100 === 0) return integerBR.format(cents / 100);
+  return inputNumber.format(cents / 100);
+}
 
 /**
- * Máscara automática estilo calculadora bancária / PIX em tempo real:
- * extrai apenas os dígitos digitados e formata com "." de milhar e "," de centavos.
- * Ex.: "1" -> "0,01" | "150000" -> "1.500,00" | "" -> "".
+ * Formata automaticamente dezenas, centenas e milhares com pontos "."
+ * enquanto o usuário digita, preservando centavos opcionais após ",".
+ * Ex.: "10000000" -> "10.000.000" | "1500,50" -> "1.500,50".
  */
 export function maskMoneyInput(raw) {
-  const digits = String(raw ?? '').replace(/\D/g, '');
-  if (!digits) return '';
-  const cents = Number(digits.slice(0, 13));
-  if (!Number.isFinite(cents) || cents === 0) return '';
-  return inputNumber.format(cents / 100);
+  const cleaned = String(raw ?? '').replace(/[^\d,]/g, '');
+  if (!cleaned) return '';
+  const hasComma = cleaned.includes(',');
+  const [intRaw, ...decParts] = cleaned.split(',');
+  const intDigits = intRaw.replace(/^0+(?=\d)/, '').slice(0, 12);
+  const formattedInt = intDigits ? integerBR.format(Number(intDigits)) : (hasComma ? '0' : '');
+  if (!hasComma) return formattedInt;
+  const decDigits = decParts.join('').slice(0, 2);
+  return `${formattedInt},${decDigits}`;
 }
 
 /* ---------- Datas (sempre no fuso local) ---------- */

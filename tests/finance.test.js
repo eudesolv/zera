@@ -28,14 +28,16 @@ test('conversão de moeda para centavos e máscara automática de milhares', () 
   assert.equal(toCents('19,90'), 1990);
   assert.equal(toCents('100.50'), 10050);
   assert.equal(toCents('1.500'), 150000);
+  assert.equal(toCents('10.000.000'), 1000000000);
   assert.match(formatMoney(123456), /1\.234,56/);
 
-  // máscara automática enquanto digita (dezenas, centenas, milhares, milhões)
-  assert.equal(maskMoneyInput('1'), '0,01');
-  assert.equal(maskMoneyInput('1250'), '12,50');
-  assert.equal(maskMoneyInput('150000'), '1.500,00');
-  assert.equal(maskMoneyInput('123456789'), '1.234.567,89');
-  assert.equal(centsToInput(150000), '1.500,00');
+  // máscara automática de pontos "." (dezenas, centenas, milhares, milhões)
+  assert.equal(maskMoneyInput('10'), '10');
+  assert.equal(maskMoneyInput('1000'), '1.000');
+  assert.equal(maskMoneyInput('10000000'), '10.000.000');
+  assert.equal(maskMoneyInput('1500,50'), '1.500,50');
+  assert.equal(centsToInput(150000), '1.500');
+  assert.equal(centsToInput(150050), '1.500,50');
 });
 
 test('operações de meses e vencimentos em meses curtos', () => {
