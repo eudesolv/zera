@@ -19,6 +19,7 @@ import { billsView } from './views/bills.js';
 import { dashboardView } from './views/dashboard.js';
 import { horizonView } from './views/horizon.js';
 import { installmentsView } from './views/installments.js';
+import { piggyView } from './views/piggy.js';
 import { settingsView } from './views/settings.js';
 import { transactionsView } from './views/transactions.js';
 
@@ -27,6 +28,7 @@ const ROUTES = {
   '/lancamentos': transactionsView,
   '/contas': billsView,
   '/parcelas': installmentsView,
+  '/cofrinho': piggyView,
   '/horizonte': horizonView,
   '/config': settingsView,
   '/admin': adminView,

@@ -14,6 +14,7 @@
 - **Lançamentos**: cadastro rápido de entradas e saídas agrupadas por dia, com busca textual, filtro por tipo e por categoria.
 - **Contas mensais**: controle de despesas fixas recorrentes (com suporte opcional a mês de término para contratos temporários), indicador de vencimento, progresso mensal e baixa automática nos lançamentos.
 - **Parcelamentos**: acompanhamento completo de compras parceladas e financiamentos — veja quantas parcelas faltam, valor restante total e projeção dos próximos 12 meses.
+- **Cofrinho (`#/cofrinho`)**: seção dedicada para gerenciar depósitos e retiradas do dinheiro guardado (com meta opcional de reserva) — soma automaticamente no seu **Total em conta**, sem aparecer no total de gastos.
 - **Até onde acabam as contas (`#/horizonte`)**: gráfico de área mostrando a queda mês a mês das parcelas e contratos até o mês em que tudo zera ("Livre!"), além de barras de linha do tempo individuais mostrando quando cada conta termina.
 - **Privacidade, Nuvem e Backup**:
   - **Sincronizado na nuvem (Supabase)**: acesse a mesma conta pelo computador e pelo celular em tempo real, com senhas criptografadas (`bcrypt`) e Row Level Security (RLS) ativo no banco.

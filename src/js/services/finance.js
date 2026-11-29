@@ -74,6 +74,59 @@ export function balanceUntil(state, month) {
     (t) => (t.type === 'income' ? t.amount : -t.amount));
 }
 
+/* ------------------------------------------------------------------ */
+/* Cofrinho (dinheiro guardado — soma no patrimônio, fora de gastos)  */
+/* ------------------------------------------------------------------ */
+
+export function sortPiggyEntries(list = []) {
+  return [...list].sort((a, b) =>
+    b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+}
+
+/** Saldo guardado no cofrinho até o fim do mês informado (ou geral se `month` omitido). */
+export function piggyBalanceUntil(state, month = null) {
+  const entries = state.piggy?.entries ?? [];
+  return sum(
+    entries.filter((e) => !month || e.date.slice(0, 7) <= month),
+    (e) => (e.type === 'deposit' ? e.amount : -e.amount),
+  );
+}
+
+/** Resumo completo do cofrinho (saldo total guardado, movimentação no mês e meta). */
+export function piggySummary(state, month = null) {
+  const entries = state.piggy?.entries ?? [];
+  const totalDeposited = sum(entries.filter((e) => e.type === 'deposit'), (e) => e.amount);
+  const totalWithdrawn = sum(entries.filter((e) => e.type === 'withdraw'), (e) => e.amount);
+  const balance = totalDeposited - totalWithdrawn;
+  const balanceAtMonth = month ? piggyBalanceUntil(state, month) : balance;
+
+  const monthEntries = month ? entries.filter((e) => e.date.slice(0, 7) === month) : entries;
+  const monthDeposits = sum(monthEntries.filter((e) => e.type === 'deposit'), (e) => e.amount);
+  const monthWithdrawals = sum(monthEntries.filter((e) => e.type === 'withdraw'), (e) => e.amount);
+  const goal = state.piggy?.goal ?? 0;
+
+  return {
+    balance,
+    balanceAtMonth,
+    totalDeposited,
+    totalWithdrawn,
+    monthDeposits,
+    monthWithdrawals,
+    monthNet: monthDeposits - monthWithdrawals,
+    count: entries.length,
+    monthCount: monthEntries.length,
+    goal,
+    goalProgress: goal > 0 ? Math.min(1, Math.max(0, balance / goal)) : 0,
+  };
+}
+
+/** Total geral de dinheiro em conta (saldo acumulado dos lançamentos + dinheiro no cofrinho). */
+export function totalAccountMoney(state, month = null) {
+  const checking = month ? balanceUntil(state, month) : sum(state.transactions, (t) => (t.type === 'income' ? t.amount : -t.amount));
+  const piggy = month ? piggyBalanceUntil(state, month) : piggyBalanceUntil(state);
+  return checking + piggy;
+}
+
 /** Totais de entradas/saídas dos últimos `count` meses terminando em `endMonth`. */
 export function monthlySeries(state, endMonth, count = 6) {
   return Array.from({ length: count }, (_, i) => {

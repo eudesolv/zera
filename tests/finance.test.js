@@ -12,6 +12,8 @@ import {
   installmentsSummary,
   installmentProjection,
   obligationsTimeline,
+  piggySummary,
+  totalAccountMoney,
 } from '../src/js/services/finance.js';
 
 function memoryStorage() {
@@ -133,6 +135,28 @@ test('horizonte até onde acabam as contas (parcelas + contas com fim)', () => {
   // No mês livre (2027-04), o total finito deve ser 0
   const freeEntry = tl.months.find((m) => m.month === '2027-04');
   assert.equal(freeEntry.finiteTotal, 0);
+});
+
+test('cofrinho soma no total em conta sem entrar no total de gastos', () => {
+  const store = createStore(memoryStorage());
+  store.addTransaction({ type: 'income', description: 'Salário', amount: 500000, category: 'salario', date: '2026-11-05' });
+  store.addTransaction({ type: 'expense', description: 'Mercado', amount: 100000, category: 'alimentacao', date: '2026-11-10' });
+
+  store.addPiggyEntry({ type: 'deposit', description: 'Reserva', amount: 150000, date: '2026-11-12' });
+  store.addPiggyEntry({ type: 'withdraw', description: 'Emergência', amount: 30000, date: '2026-11-20' });
+  store.setPiggyGoal(240000);
+
+  const state = store.getState();
+  const month = monthSummary(state, '2026-11');
+  const piggy = piggySummary(state, '2026-11');
+
+  // Gastos do mês continuam apenas R$ 1.000,00 (cofrinho não conta como gasto!)
+  assert.equal(month.expense, 100000);
+  // Cofrinho tem R$ 1.500 - R$ 300 = R$ 1.200,00 (50% da meta de R$ 2.400,00)
+  assert.equal(piggy.balance, 120000);
+  assert.equal(piggy.goalProgress, 0.5);
+  // Total em conta = saldo livre (R$ 4.000,00) + cofrinho (R$ 1.200,00) = R$ 5.200,00
+  assert.equal(totalAccountMoney(state, '2026-11'), 400000 + 120000);
 });
 
 test('autenticação multi-contas, sessão persistente e acesso de admin', async () => {

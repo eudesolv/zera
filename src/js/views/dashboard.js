@@ -3,13 +3,13 @@
  */
 import {
   balanceUntil, billsForMonth, billsSummary, expensesByCategory, installmentsSummary,
-  monthlySeries, monthSummary, obligationsTimeline, sortTransactions, upcomingDues,
+  monthlySeries, monthSummary, obligationsTimeline, piggySummary, sortTransactions, totalAccountMoney, upcomingDues,
 } from '../services/finance.js';
 import { areaRunwayChart, barChart, donutChart } from '../ui/charts.js';
 import {
   button, categoryIcon, dueText, emptyState, money, pageHeader, progressBar, statCard, statusBadge, txMoney,
 } from '../ui/components.js';
-import { openPayBillForm, openPayInstallmentForm, openTransactionForm } from '../ui/dialogs.js';
+import { openPayBillForm, openPayInstallmentForm, openPiggyForm, openTransactionForm } from '../ui/dialogs.js';
 import {
   escapeHtml, formatDate, formatMoney, monthLabel, monthShort, plural,
 } from '../utils.js';
@@ -81,10 +81,12 @@ export const dashboardView = {
     const { state, month, today } = ctx;
     const summary = monthSummary(state, month);
     const balance = balanceUntil(state, month);
+    const piggy = piggySummary(state, month);
+    const totalMoney = totalAccountMoney(state, month);
     const bills = billsSummary(billsForMonth(state, month, today));
     const inst = installmentsSummary(state, month, today);
     const series = monthlySeries(state, month, 6);
-    const isEmpty = !state.transactions.length && !state.bills.length && !state.installments.length;
+    const isEmpty = !state.transactions.length && !state.bills.length && !state.installments.length && !(state.piggy?.entries?.length);
 
     const welcome = isEmpty ? `
       <section class="card welcome">
@@ -104,18 +106,26 @@ export const dashboardView = {
         title: 'Visão geral',
         subtitle: `Resumo de <strong>${monthLabel(month)}</strong>`,
         actions: `
+          ${button('Cofrinho', { action: 'new-piggy', variant: 'ghost', ic: 'piggy' })}
           ${button('Entrada', { action: 'new-income', variant: 'soft-income', ic: 'arrowUp' })}
           ${button('Saída', { action: 'new-expense', variant: 'soft-expense', ic: 'arrowDown' })}`,
       })}
       ${welcome}
       <section class="stats">
         ${statCard({
-          label: 'Saldo do mês', icon: 'scale', variant: summary.balance >= 0 ? 'primary' : 'danger',
-          value: money(summary.balance),
-          footer: `Saldo acumulado: ${money(balance, { className: balance < 0 ? 'money--expense' : '' })}`,
+          label: 'Total em conta', icon: 'wallet', variant: totalMoney >= 0 ? 'primary' : 'danger',
+          value: money(totalMoney),
+          footer: `Saldo livre ${money(balance)} + Cofrinho ${money(piggy.balanceAtMonth)}`,
         })}
-        ${statCard({ label: 'Entradas', icon: 'arrowUp', variant: 'income', value: money(summary.income), footer: plural(state.transactions.filter((t) => t.type === 'income' && t.date.startsWith(month)).length, 'lançamento') })}
-        ${statCard({ label: 'Saídas', icon: 'arrowDown', variant: 'expense', value: money(summary.expense), footer: summary.income ? `${Math.round((summary.expense / summary.income) * 100)}% das entradas` : '&nbsp;' })}
+        ${statCard({
+          label: 'Cofrinho (guardado)', icon: 'piggy', variant: 'income',
+          value: money(piggy.balance),
+          footer: piggy.goal > 0
+            ? `${progressBar(piggy.goalProgress, { variant: 'success' })}<span>${Math.round(piggy.goalProgress * 100)}% da meta (${money(piggy.goal)})</span>`
+            : '<a class="link" href="#/cofrinho">Gerenciar entradas e saídas</a>',
+        })}
+        ${statCard({ label: 'Entradas do mês', icon: 'arrowUp', variant: 'income', value: money(summary.income), footer: `Saldo do mês: ${money(summary.balance, { className: summary.balance < 0 ? 'money--expense' : '' })}` })}
+        ${statCard({ label: 'Saídas (gastos)', icon: 'arrowDown', variant: 'expense', value: money(summary.expense), footer: summary.income ? `${Math.round((summary.expense / summary.income) * 100)}% das entradas (s/ cofrinho)` : 'Cofrinho não conta como gasto' })}
         ${statCard({
           label: 'Contas do mês', icon: 'calendar', variant: 'warning',
           value: money(bills.pending),
@@ -193,6 +203,7 @@ export const dashboardView = {
     'new-tx': (el, ctx) => openTransactionForm(ctx.store, { date: ctx.defaultDate() }),
     'new-income': (el, ctx) => openTransactionForm(ctx.store, { type: 'income', date: ctx.defaultDate() }),
     'new-expense': (el, ctx) => openTransactionForm(ctx.store, { type: 'expense', date: ctx.defaultDate() }),
+    'new-piggy': (el, ctx) => openPiggyForm(ctx.store, { type: 'deposit', date: ctx.defaultDate() }),
     'load-sample': (el, ctx) => ctx.loadSample(),
     'pay-due': (el, ctx) => {
       const { kind, id, month } = el.dataset;

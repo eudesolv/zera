@@ -117,12 +117,14 @@ function readLocalUserMetrics(storage, userId) {
     const raw = JSON.parse(storage.getItem(storageKeyForUser(userId)) || 'null');
     if (!raw) return { txCount: 0, billsCount: 0, instCount: 0, balance: 0 };
     const txs = raw.transactions || [];
-    const balance = sum(txs, (t) => (t.type === 'income' ? t.amount : -t.amount));
+    const piggyEntries = raw.piggy?.entries || [];
+    const txBalance = sum(txs, (t) => (t.type === 'income' ? t.amount : -t.amount));
+    const piggyBalance = sum(piggyEntries, (e) => (e.type === 'deposit' ? e.amount : -e.amount));
     return {
       txCount: txs.length,
       billsCount: (raw.bills || []).length,
       instCount: (raw.installments || []).length,
-      balance,
+      balance: txBalance + piggyBalance,
     };
   } catch {
     return { txCount: 0, billsCount: 0, instCount: 0, balance: 0 };

@@ -342,3 +342,84 @@ export async function deleteInstallment(store, inst) {
   store.deleteInstallment(inst.id);
   toast('Parcelamento excluído.');
 }
+
+/* ------------------------------------------------------------------ */
+/* Cofrinho (dinheiro guardado)                                        */
+/* ------------------------------------------------------------------ */
+
+const PIGGY_TYPE_OPTIONS = [
+  { value: 'deposit', label: 'Guardar no cofrinho', className: 'is-income', icon: icon('arrowUp') },
+  { value: 'withdraw', label: 'Retirar do cofrinho', className: 'is-expense', icon: icon('arrowDown') },
+];
+
+export function openPiggyForm(store, { entry = null, type = 'deposit', date = todayISO() } = {}) {
+  const current = entry ?? { type, description: '', amount: 0, date, notes: '' };
+
+  openModal({
+    title: entry ? 'Editar movimentação do cofrinho' : 'Movimentar cofrinho',
+    subtitle: 'O valor do cofrinho soma no seu dinheiro total em conta, mas não entra na soma de gastos.',
+    submitLabel: entry ? 'Salvar alterações' : 'Confirmar',
+    body: `
+      ${segmented({ name: 'type', value: current.type, options: PIGGY_TYPE_OPTIONS, className: 'segmented--type' })}
+      ${field({
+        label: 'Descrição',
+        name: 'description',
+        value: current.description,
+        attrs: 'autofocus maxlength="80" placeholder="Ex.: Reserva de emergência, Viagem..."',
+      })}
+      ${row(
+        field({ label: 'Valor', name: 'amount', type: 'money', value: centsToInput(current.amount) }),
+        field({ label: 'Data', name: 'date', type: 'date', value: current.date }),
+      )}
+      ${field({ label: 'Observações', name: 'notes', type: 'textarea', value: current.notes, attrs: 'maxlength="300" placeholder="Opcional (onde está guardado, objetivo...)"' })}
+    `,
+    onSubmit(data) {
+      const payload = {
+        type: data.type === 'withdraw' ? 'withdraw' : 'deposit',
+        description: String(data.description ?? '').trim() || (data.type === 'withdraw' ? 'Retirada do cofrinho' : 'Guardado no cofrinho'),
+        amount: requireMoney(data.amount),
+        date: requireText(data.date, 'a data'),
+        notes: data.notes,
+      };
+      if (entry) {
+        store.updatePiggyEntry(entry.id, payload);
+        toast('Movimentação do cofrinho atualizada.');
+      } else {
+        store.addPiggyEntry(payload);
+        toast(payload.type === 'deposit' ? 'Valor guardado no cofrinho!' : 'Retirada registrada no cofrinho.');
+      }
+    },
+  });
+}
+
+export function openPiggyGoalForm(store) {
+  const currentGoal = store.getState().piggy?.goal ?? 0;
+  openModal({
+    title: 'Meta do cofrinho',
+    subtitle: 'Defina quanto você quer juntar no cofrinho (deixe em branco ou 0 para remover a meta).',
+    submitLabel: 'Salvar meta',
+    body: `
+      ${field({ label: 'Meta de reserva', name: 'goal', type: 'money', value: centsToInput(currentGoal), attrs: 'autofocus' })}
+    `,
+    onSubmit(data) {
+      const raw = String(data.goal ?? '').trim();
+      const cents = raw ? toCents(raw) : 0;
+      if (raw && (!Number.isFinite(cents) || cents < 0)) {
+        throw new Error('Informe um valor válido.');
+      }
+      store.setPiggyGoal(cents || 0);
+      toast(cents > 0 ? 'Meta do cofrinho atualizada!' : 'Meta removida.');
+    },
+  });
+}
+
+export async function deletePiggyEntry(store, entry) {
+  const ok = await confirmDialog({
+    title: 'Excluir movimentação do cofrinho?',
+    message: `"${entry.description}" será removido do histórico do cofrinho.`,
+    confirmLabel: 'Excluir',
+  });
+  if (!ok) return;
+  store.deletePiggyEntry(entry.id);
+  toast('Movimentação removida.');
+}

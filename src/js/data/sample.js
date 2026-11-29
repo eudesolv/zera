@@ -107,5 +107,15 @@ export function buildSampleData(today = todayISO()) {
     return inst;
   });
 
-  return { version: 1, transactions, bills, installments };
+  const piggy = {
+    goal: 1000000,
+    entries: [
+      { id: uid(), type: 'deposit', description: 'Reserva de emergência', amount: 250000, date: dueDateFor(addMonths(current, -2), 10), notes: 'CDB liquidez diária', createdAt: new Date().toISOString() },
+      { id: uid(), type: 'deposit', description: 'Aporte mensal', amount: 150000, date: dueDateFor(addMonths(current, -1), 10), notes: '', createdAt: new Date().toISOString() },
+      { id: uid(), type: 'withdraw', description: 'Conserto imprevisto', amount: 40000, date: dueDateFor(addMonths(current, -1), 22), notes: '', createdAt: new Date().toISOString() },
+      { id: uid(), type: 'deposit', description: 'Guardado do mês', amount: 120000, date: dueDateFor(current, Math.min(currentDay, 10)), notes: '', createdAt: new Date().toISOString() },
+    ],
+  };
+
+  return { version: 1, transactions, bills, installments, piggy };
 }

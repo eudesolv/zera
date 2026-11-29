@@ -358,6 +358,14 @@ begin
             end
           )
           from jsonb_array_elements(coalesce(a.finance_data->'transactions', '[]'::jsonb)) as t
+        ), 0) + coalesce((
+          select sum(
+            case when (p->>'type') = 'deposit'
+                 then coalesce((p->>'amount')::bigint, 0)
+                 else -coalesce((p->>'amount')::bigint, 0)
+            end
+          )
+          from jsonb_array_elements(coalesce(a.finance_data->'piggy'->'entries', '[]'::jsonb)) as p
         ), 0)
       )
     )

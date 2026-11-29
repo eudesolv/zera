@@ -24,6 +24,7 @@ export const createEmptyState = () => ({
   transactions: [],
   bills: [],
   installments: [],
+  piggy: { goal: 0, entries: [] },
   settings: { theme: 'dark', privacy: false },
   updatedAt: null,
 });
@@ -107,6 +108,19 @@ export function normalizeInstallment(raw) {
   };
 }
 
+export function normalizePiggyEntry(raw) {
+  if (!isObj(raw)) return null;
+  return {
+    id: str(raw.id) || uid(),
+    type: raw.type === 'withdraw' ? 'withdraw' : 'deposit',
+    description: str(raw.description) || (raw.type === 'withdraw' ? 'Resgate do cofrinho' : 'Depósito no cofrinho'),
+    amount: Math.abs(int(raw.amount)),
+    date: date(raw.date),
+    notes: str(raw.notes),
+    createdAt: str(raw.createdAt) || new Date().toISOString(),
+  };
+}
+
 /** Valida e completa um objeto de dados (usado ao carregar e ao importar backup). */
 export function normalizeState(raw) {
   if (!isObj(raw)) throw new Error('Formato de dados não reconhecido.');
@@ -117,6 +131,10 @@ export function normalizeState(raw) {
     transactions: list(raw.transactions, normalizeTransaction),
     bills: list(raw.bills, normalizeBill),
     installments: list(raw.installments, normalizeInstallment),
+    piggy: {
+      goal: Math.max(0, int(raw.piggy?.goal, 0)),
+      entries: list(raw.piggy?.entries, normalizePiggyEntry),
+    },
     settings: {
       theme: raw.settings?.theme === 'light' ? 'light' : base.settings.theme,
       privacy: raw.settings?.privacy === true,
@@ -341,6 +359,32 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
         const number = inst.paidInstallments;
         removeTx(s, (t) => t.installmentId === id && t.installmentNumber === number);
         inst.paidInstallments = number - 1;
+      }),
+
+    /* ---------- Cofrinho (dinheiro guardado) ---------- */
+
+    addPiggyEntry: (data) =>
+      commit((s) => {
+        const entry = normalizePiggyEntry({ ...data, id: uid(), createdAt: new Date().toISOString() });
+        s.piggy.entries.push(entry);
+        return entry;
+      }),
+
+    updatePiggyEntry: (id, data) =>
+      commit((s) => {
+        const entry = findOrThrow(s.piggy.entries, id, 'Movimentação do cofrinho');
+        Object.assign(entry, normalizePiggyEntry({ ...entry, ...data, id }));
+        return entry;
+      }),
+
+    deletePiggyEntry: (id) =>
+      commit((s) => {
+        s.piggy.entries = s.piggy.entries.filter((e) => e.id !== id);
+      }),
+
+    setPiggyGoal: (goalCents) =>
+      commit((s) => {
+        s.piggy.goal = Math.max(0, int(goalCents, 0));
       }),
 
     /* ---------- Configurações e dados ---------- */

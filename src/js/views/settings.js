@@ -92,7 +92,7 @@ export const settingsView = {
           <div><strong>${state.transactions.length}</strong><span>lançamentos</span></div>
           <div><strong>${state.bills.length}</strong><span>contas mensais</span></div>
           <div><strong>${state.installments.length}</strong><span>parcelamentos</span></div>
-          <div><strong class="small">${updated}</strong><span>última alteração</span></div>
+          <div><strong>${state.piggy?.entries?.length ?? 0}</strong><span>no cofrinho</span></div>
         </div>
         ${settingRow({ ic: 'sparkles', title: 'Carregar dados de exemplo', text: 'Substitui os dados atuais por um exemplo para explorar o app.', control: button('Carregar exemplo', { action: 'load-sample', variant: 'ghost' }) })}
         ${settingRow({ ic: 'trash', title: 'Apagar todos os dados', text: 'Remove permanentemente lançamentos, contas e parcelamentos.', control: button('Apagar tudo', { action: 'reset', variant: 'danger' }) })}
