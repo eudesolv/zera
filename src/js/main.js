@@ -14,7 +14,7 @@ import { toast } from './ui/toast.js';
 import {
   addMonths, escapeHtml, monthKey, monthLabel, todayISO,
 } from './utils.js';
-import { adminView, bindAuthScreen, renderAuthScreen } from './views/auth.js';
+import { adminView, bindAuthScreen, renderAuthScreen } from './views/auth.js?v=3.2';
 import { billsView } from './views/bills.js';
 import { dashboardView } from './views/dashboard.js';
 import { horizonView } from './views/horizon.js';
