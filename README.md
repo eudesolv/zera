@@ -9,7 +9,7 @@
 - **Contas individuais com login e senha**:
   - Cada pessoa cria seu próprio login e senha e só enxerga seus próprios dados.
   - **Login salvo automaticamente**: ao entrar pela primeira vez, sua sessão fica salva no navegador para os próximos acessos.
-  - **Conta de Administrador (`admin`)**: login especial com acesso ao **Painel Admin**, permitindo visualizar qualquer conta cadastrada, criar novas contas, redefinir senhas ou remover logins (usuário inicial `admin` e senha padrão `admin123`, alterável nas Configurações).
+  - **Perfil Administrador**: conta administrativa dedicada com acesso ao **Painel Admin** para gerenciar logins, redefinir senhas e supervisionar contas cadastradas.
 - **Visão geral (Dashboard)**: saldo do mês e acumulado, comparativo de entradas × saídas dos últimos 6 meses, distribuição de gastos por categoria, próximos vencimentos, últimos lançamentos e curva resumida de quitação.
 - **Lançamentos**: cadastro rápido de entradas e saídas agrupadas por dia, com busca textual, filtro por tipo e por categoria.
 - **Contas mensais**: controle de despesas fixas recorrentes (com suporte opcional a mês de término para contratos temporários), indicador de vencimento, progresso mensal e baixa automática nos lançamentos.
