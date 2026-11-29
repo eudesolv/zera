@@ -111,11 +111,11 @@ export const dashboardView = {
           ${button('Saída', { action: 'new-expense', variant: 'soft-expense', ic: 'arrowDown' })}`,
       })}
       ${welcome}
-      <section class="stats">
+      <section class="stats stats--3">
         ${statCard({
           label: 'Total em conta', icon: 'wallet', variant: totalMoney >= 0 ? 'primary' : 'danger',
           value: money(totalMoney),
-          footer: `Saldo livre ${money(balance)} + Cofrinho ${money(piggy.balanceAtMonth)}`,
+          footer: `Saldo livre ${money(balance)} • Cofrinho ${money(piggy.balanceAtMonth)}`,
         })}
         ${statCard({
           label: 'Cofrinho (guardado)', icon: 'piggy', variant: 'income',
@@ -124,15 +124,23 @@ export const dashboardView = {
             ? `${progressBar(piggy.goalProgress, { variant: 'success' })}<span>${Math.round(piggy.goalProgress * 100)}% da meta (${money(piggy.goal)})</span>`
             : '<a class="link" href="#/cofrinho">Gerenciar entradas e saídas</a>',
         })}
-        ${statCard({ label: 'Entradas do mês', icon: 'arrowUp', variant: 'income', value: money(summary.income), footer: `Saldo do mês: ${money(summary.balance, { className: summary.balance < 0 ? 'money--expense' : '' })}` })}
-        ${statCard({ label: 'Saídas (gastos)', icon: 'arrowDown', variant: 'expense', value: money(summary.expense), footer: summary.income ? `${Math.round((summary.expense / summary.income) * 100)}% das entradas (s/ cofrinho)` : 'Cofrinho não conta como gasto' })}
+        ${statCard({
+          label: 'Entradas do mês', icon: 'arrowUp', variant: 'income',
+          value: money(summary.income),
+          footer: `Saldo do mês: ${money(summary.balance, { className: summary.balance < 0 ? 'money--expense' : '' })}`,
+        })}
+        ${statCard({
+          label: 'Saídas (gastos)', icon: 'arrowDown', variant: 'expense',
+          value: money(summary.expense),
+          footer: summary.income ? `${Math.round((summary.expense / summary.income) * 100)}% das entradas (sem cofrinho)` : 'Cofrinho não conta como gasto',
+        })}
         ${statCard({
           label: 'Contas do mês', icon: 'calendar', variant: 'warning',
           value: money(bills.pending),
           footer: bills.count ? `${progressBar(bills.progress, { variant: 'success' })}<span>${bills.paidCount} de ${bills.count} pagas${bills.overdueCount ? ` • <b class="text-danger">${bills.overdueCount} vencida(s)</b>` : ''}</span>` : 'Nenhuma conta cadastrada',
         })}
         ${statCard({
-          label: 'Falta de parcelas', icon: 'card', variant: 'violet',
+          label: 'Parcelas restantes', icon: 'card', variant: 'violet',
           value: money(inst.totalRemaining),
           footer: inst.activeCount ? `${plural(inst.remainingParcels, 'parcela')} em ${plural(inst.activeCount, 'parcelamento')}${inst.lastEndMonth ? ` • até ${monthShort(inst.lastEndMonth)}` : ''}` : 'Nenhum parcelamento ativo',
         })}

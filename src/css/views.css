@@ -198,19 +198,21 @@
 /* ---------- Responsivo ---------- */
 @media (max-width: 1100px) {
   .grid--2-1 { grid-template-columns: 1fr; }
+  .stats--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
   .grid--2 { grid-template-columns: 1fr; }
-  .stats--3 { grid-template-columns: 1fr; }
+  .stats--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .data-stats { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (max-width: 640px) {
   .page-title { font-size: 23px; }
   .card { padding: 16px; }
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stats, .stats--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .stats .stat:first-child { grid-column: 1 / -1; }
+  .stats--3 .stat:first-child { grid-column: auto; }
   .stat { padding: 14px; }
   .stat__value { font-size: 20px; }
   .summary-bar { grid-template-columns: repeat(2, 1fr); }
