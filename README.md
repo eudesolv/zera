@@ -100,34 +100,6 @@ Qualquer servidor de arquivos estáticos funciona:
 
 ---
 
-## Executando os testes
-
-Os cálculos financeiros e a camada de estado possuem testes automatizados utilizando o runner nativo do Node.js (`node:test`):
-
-```bash
-npm test
-```
-
----
-
-## Publicando no GitHub Pages
-
-Como o Zera é uma aplicação estática sem build, ele funciona diretamente no **GitHub Pages**:
-
-1. Suba o repositório para o GitHub:
-   ```bash
-   git init
-   git add .
-   git commit -m "feat: versão inicial do Zera"
-   git branch -M main
-   git remote add origin https://github.com/eudesolv/zera.git
-   git push -u origin main
-   ```
-2. No GitHub, acesse **Settings → Pages**.
-3. Em **Build and deployment**, selecione **Deploy from a branch**, escolha a branch `main` e a pasta `/ (root)`, e clique em **Save**.
-
----
-
 ## Atalhos de teclado
 
 | Tecla | Ação |
@@ -136,13 +108,6 @@ Como o Zera é uma aplicação estática sem build, ele funciona diretamente no 
 | `P` | Ativar / desativar modo privacidade (borrar valores) |
 | `←` / `→` | Navegar para o mês anterior / próximo mês |
 | `Esc` | Fechar janela modal aberta |
-
----
-
-## Personalizando categorias ou cores
-
-- **Categorias**: edite [`src/js/config/categories.js`](src/js/config/categories.js) para adicionar novas categorias ou trocar cores.
-- **Identidade visual / Tema**: edite [`src/css/tokens.css`](src/css/tokens.css).
 
 ---
 
