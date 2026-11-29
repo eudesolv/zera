@@ -19,7 +19,7 @@ export const SESSION_KEY = 'zera:session';
 export const DEFAULT_ADMIN_USER = 'admin';
 // Hash SHA-256 pré-computado (a senha em texto plano não existe no código-fonte)
 const LOCAL_ADMIN_SALT = 'zera-admin-v1';
-const LOCAL_ADMIN_HASH = '66f439467175dadeea69a1fa4c5805f5eb333e35545b8cc34bf914fd099fe543';
+const LOCAL_ADMIN_HASH = '8652016a71e0a3b79a41e31141dfff3594c00e871d76a43ae3d4b2e123d72ebc';
 
 /* ------------------------------------------------------------------ */
 /* Hash de senha (usado no modo local / testes)                        */

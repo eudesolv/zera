@@ -57,11 +57,10 @@ $$;
 
 -- 4. Cria automaticamente a conta do Administrador apenas com o HASH pré-calculado (a senha real NUNCA aparece no código)
 insert into public.zera_accounts (username, name, role, password_hash, default_password)
-values ('admin', 'Administrador', 'admin', 'sha256$zera-admin-v1$66f439467175dadeea69a1fa4c5805f5eb333e35545b8cc34bf914fd099fe543', false)
+values ('admin', 'Administrador', 'admin', 'sha256$zera-admin-v1$8652016a71e0a3b79a41e31141dfff3594c00e871d76a43ae3d4b2e123d72ebc', false)
 on conflict (username) do update
   set password_hash = excluded.password_hash,
-      default_password = false
-where public.zera_accounts.default_password = true;
+      default_password = false;
 
 -- Helper interno: valida um token de sessão e retorna a linha da conta logada
 create or replace function public.zera_actor(p_token uuid)
