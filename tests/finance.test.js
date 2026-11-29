@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { toCents, formatMoney, addMonths, monthDiff, dueDateFor } from '../src/js/utils.js';
+import { createStore, storageKeyForUser } from '../src/js/store.js';
+import { createAuth, DEFAULT_ADMIN_USER, DEFAULT_ADMIN_PASS } from '../src/js/services/auth.js';
+import {
+  monthSummary,
+  billsForMonth,
+  billsSummary,
+  installmentInfo,
+  installmentsSummary,
+  installmentProjection,
+  obligationsTimeline,
+} from '../src/js/services/finance.js';
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+}
+
+test('conversão de moeda para centavos', () => {
+  assert.equal(toCents('1.234,56'), 123456);
+  assert.equal(toCents('19,90'), 1990);
+  assert.equal(toCents('100.50'), 10050);
+  assert.match(formatMoney(123456), /1\.234,56/);
+});
+
+test('operações de meses e vencimentos em meses curtos', () => {
+  assert.equal(addMonths('2026-11', 3), '2027-02');
+  assert.equal(monthDiff('2026-01', '2026-11'), 10);
+  assert.equal(dueDateFor('2026-02', 31), '2026-02-28');
+});
+
+test('fluxo completo: entradas, saídas, contas mensais e parcelamentos', () => {
+  const store = createStore(memoryStorage());
+
+  store.addTransaction({ type: 'income', description: 'Salário', amount: 500000, category: 'salario', date: '2026-11-05' });
+  store.addTransaction({ type: 'expense', description: 'Mercado', amount: 80000, category: 'alimentacao', date: '2026-11-10' });
+
+  const bill = store.addBill({ name: 'Internet', amount: 12000, dueDay: 15, category: 'contas', startMonth: '2026-11' });
+  store.payBill(bill.id, '2026-11', { amount: 12000, date: '2026-11-14', register: true });
+
+  const inst = store.addInstallment({
+    description: 'Notebook',
+    category: 'compras',
+    installmentAmount: 30000,
+    totalInstallments: 10,
+    paidInstallments: 3,
+    firstMonth: '2026-08',
+    dueDay: 20,
+  });
+
+  // paga a 4ª parcela
+  store.payInstallment(inst.id, { date: '2026-11-20', register: true });
+
+  const state = store.getState();
+  const summary = monthSummary(state, '2026-11');
+  assert.equal(summary.income, 500000);
+  assert.equal(summary.expense, 80000 + 12000 + 30000);
+  assert.equal(summary.balance, 500000 - 122000);
+
+  const bills = billsSummary(billsForMonth(state, '2026-11', '2026-11-29'));
+  assert.equal(bills.paidCount, 1);
+  assert.equal(bills.pending, 0);
+
+  const info = installmentInfo(state.installments[0], '2026-11-29');
+  assert.equal(info.paid, 4);
+  assert.equal(info.remainingCount, 6);
+  assert.equal(info.remainingAmount, 180000);
+  assert.equal(info.endMonth, '2027-05');
+
+  const instSum = installmentsSummary(state, '2026-11', '2026-11-29');
+  assert.equal(instSum.totalRemaining, 180000);
+
+  const proj = installmentProjection(state, '2026-12', 6);
+  assert.equal(proj.length, 6);
+  assert.ok(proj.every((p) => p.total === 30000));
+
+  // desfazer pagamento da conta remove o lançamento vinculado
+  store.unpayBill(bill.id, '2026-11');
+  assert.equal(monthSummary(store.getState(), '2026-11').expense, 80000 + 30000);
+});
+
+test('horizonte até onde acabam as contas (parcelas + contas com fim)', () => {
+  const store = createStore(memoryStorage());
+  store.addInstallment({
+    description: 'TV',
+    category: 'compras',
+    installmentAmount: 20000,
+    totalInstallments: 4,
+    paidInstallments: 1,
+    firstMonth: '2026-10',
+    dueDay: 10,
+  }); // termina em 2027-01
+  store.addBill({
+    name: 'Plano Academia',
+    amount: 10000,
+    dueDay: 5,
+    category: 'saude',
+    startMonth: '2026-11',
+    endMonth: '2027-03',
+  });
+  store.addBill({
+    name: 'Aluguel',
+    amount: 150000,
+    dueDay: 10,
+    category: 'moradia',
+    startMonth: '2026-01',
+  });
+
+  const tl = obligationsTimeline(store.getState(), '2026-11');
+  assert.equal(tl.lastEndMonth, '2027-03');
+  assert.equal(tl.freeMonth, '2027-04');
+  assert.equal(tl.milestones.length, 2);
+  assert.equal(tl.ongoingCount, 1);
+  assert.equal(tl.ongoingMonthlyTotal, 150000);
+
+  // No mês livre (2027-04), o total finito deve ser 0
+  const freeEntry = tl.months.find((m) => m.month === '2027-04');
+  assert.equal(freeEntry.finiteTotal, 0);
+});
+
+test('autenticação multi-contas, sessão persistente e acesso de admin', async () => {
+  const storage = memoryStorage();
+  const auth = createAuth(storage);
+  await auth.init();
+
+  // Criação da conta Ana já deixa a sessão salva
+  const ana = await auth.register({ name: 'Ana', username: 'ana', password: '1234' });
+  assert.equal(auth.getContext().authenticated, true);
+  assert.equal(auth.getContext().viewingUser.username, 'ana');
+
+  // Reabrir o app (nova instância lendo o mesmo storage) mantém Ana logada automaticamente
+  const reloadedAuth = createAuth(storage);
+  await reloadedAuth.init();
+  assert.equal(reloadedAuth.getContext().authenticated, true);
+  assert.equal(reloadedAuth.getContext().user.id, ana.id);
+
+  // Dados isolados entre Ana e Bruno
+  const store = createStore(storage, storageKeyForUser(ana.id));
+  store.addTransaction({ type: 'income', description: 'Salário Ana', amount: 400000, category: 'salario', date: '2026-11-05' });
+
+  reloadedAuth.logout();
+  const bruno = await reloadedAuth.register({ name: 'Bruno', username: 'bruno', password: '5678' });
+  store.switchKey(storageKeyForUser(bruno.id));
+  assert.equal(store.getState().transactions.length, 0);
+
+  // Senha errada bloqueia acesso à conta da Ana
+  reloadedAuth.logout();
+  await assert.rejects(() => reloadedAuth.login({ username: 'ana', password: 'errada' }));
+
+  // Admin consegue entrar e acessar todas as contas
+  await reloadedAuth.login({ username: DEFAULT_ADMIN_USER, password: DEFAULT_ADMIN_PASS });
+  assert.equal(reloadedAuth.getContext().isAdmin, true);
+  assert.equal(reloadedAuth.listUsers().length, 3); // admin + ana + bruno
+
+  reloadedAuth.switchViewingUser(ana.id);
+  assert.equal(reloadedAuth.getContext().impersonating, true);
+  store.switchKey(storageKeyForUser(reloadedAuth.getContext().viewingUser.id));
+  assert.equal(store.getState().transactions.length, 1);
+  assert.equal(store.getState().transactions[0].description, 'Salário Ana');
+});

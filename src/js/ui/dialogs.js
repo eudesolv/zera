@@ -1,0 +1,344 @@
+/**
+ * Formulários (modais) de criação/edição/pagamento.
+ * Centralizados aqui para poderem ser abertos de qualquer tela.
+ */
+import { categoryOptions } from '../config/categories.js';
+import { installmentInfo } from '../services/finance.js';
+import {
+  addMonths, centsToInput, escapeHtml, formatDate, formatMoney, monthDiff, monthKey, monthShort, toCents, todayISO,
+} from '../utils.js';
+import { confirmDialog, openModal } from './modal.js';
+import { field, row, segmented } from './forms.js';
+import { icon } from './icons.js';
+import { toast } from './toast.js';
+
+const TYPE_OPTIONS = [
+  { value: 'expense', label: 'Saída', className: 'is-expense', icon: icon('arrowDown') },
+  { value: 'income', label: 'Entrada', className: 'is-income', icon: icon('arrowUp') },
+];
+
+const requireMoney = (value, label = 'valor') => {
+  const cents = toCents(value);
+  if (!Number.isFinite(cents) || cents <= 0) throw new Error(`Informe um ${label} válido maior que zero.`);
+  return cents;
+};
+
+const requireText = (value, label) => {
+  if (!String(value ?? '').trim()) throw new Error(`Informe ${label}.`);
+  return String(value).trim();
+};
+
+const requireInt = (value, label, min, max) => {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label} deve ser um número entre ${min} e ${max}.`);
+  return n;
+};
+
+const fillSelect = (select, options, selected) => {
+  select.innerHTML = options
+    .map((o) => `<option value="${escapeHtml(o.value)}" ${o.value === selected ? 'selected' : ''}>${escapeHtml(o.label)}</option>`)
+    .join('');
+};
+
+/* ------------------------------------------------------------------ */
+/* Lançamentos                                                         */
+/* ------------------------------------------------------------------ */
+
+export function openTransactionForm(store, { tx = null, type = 'expense', date = todayISO() } = {}) {
+  const current = tx ?? { type, description: '', amount: 0, category: '', date, notes: '' };
+  const linked = tx?.billId ? 'uma conta mensal' : tx?.installmentId ? 'um parcelamento' : '';
+
+  openModal({
+    title: tx ? 'Editar lançamento' : 'Novo lançamento',
+    submitLabel: tx ? 'Salvar alterações' : 'Adicionar',
+    body: `
+      ${segmented({ name: 'type', value: current.type, options: TYPE_OPTIONS, className: 'segmented--type' })}
+      ${linked ? `<p class="callout">${icon('info')} Este lançamento está vinculado a ${linked}.</p>` : ''}
+      ${field({ label: 'Descrição', name: 'description', value: current.description, attrs: 'autofocus maxlength="80" placeholder="Ex.: Supermercado"' })}
+      ${row(
+        field({ label: 'Valor', name: 'amount', type: 'money', value: centsToInput(current.amount) }),
+        field({ label: 'Data', name: 'date', type: 'date', value: current.date }),
+      )}
+      ${field({ label: 'Categoria', name: 'category', type: 'select', value: current.category, options: categoryOptions(current.type) })}
+      ${field({ label: 'Observações', name: 'notes', type: 'textarea', value: current.notes, attrs: 'maxlength="300" placeholder="Opcional"' })}
+    `,
+    onOpen(form) {
+      form.addEventListener('change', (e) => {
+        if (e.target.name === 'type') fillSelect(form.elements.category, categoryOptions(e.target.value));
+      });
+    },
+    onSubmit(data) {
+      const payload = {
+        type: data.type,
+        description: requireText(data.description, 'uma descrição'),
+        amount: requireMoney(data.amount),
+        date: requireText(data.date, 'a data'),
+        category: data.category,
+        notes: data.notes,
+      };
+      if (tx) {
+        store.updateTransaction(tx.id, payload);
+        toast('Lançamento atualizado.');
+      } else {
+        store.addTransaction(payload);
+        toast(payload.type === 'income' ? 'Entrada adicionada.' : 'Saída adicionada.');
+      }
+    },
+  });
+}
+
+export async function deleteTransaction(store, tx) {
+  const linked = tx.billId || tx.installmentId;
+  const ok = await confirmDialog({
+    title: 'Excluir lançamento?',
+    message: `"${tx.description}" será removido permanentemente.${linked ? ' O pagamento vinculado (conta ou parcela) também será desfeito.' : ''}`,
+    confirmLabel: 'Excluir',
+  });
+  if (!ok) return;
+  store.deleteTransaction(tx.id);
+  toast('Lançamento excluído.');
+}
+
+/* ------------------------------------------------------------------ */
+/* Contas mensais                                                      */
+/* ------------------------------------------------------------------ */
+
+export function openBillForm(store, { bill = null, month = monthKey() } = {}) {
+  const current = bill ?? { name: '', amount: 0, dueDay: 10, category: 'contas', startMonth: month, endMonth: null, active: true, notes: '' };
+
+  openModal({
+    title: bill ? 'Editar conta mensal' : 'Nova conta mensal',
+    subtitle: 'Contas recorrentes (aluguel, internet, assinaturas, contratos com prazo...).',
+    submitLabel: bill ? 'Salvar alterações' : 'Adicionar conta',
+    body: `
+      ${field({ label: 'Nome da conta', name: 'name', value: current.name, attrs: 'autofocus maxlength="60" placeholder="Ex.: Internet"' })}
+      ${row(
+        field({ label: 'Valor mensal', name: 'amount', type: 'money', value: centsToInput(current.amount), hint: 'Valor estimado. Pode ser ajustado ao pagar.' }),
+        field({ label: 'Dia do vencimento', name: 'dueDay', type: 'number', value: current.dueDay, attrs: 'min="1" max="31" step="1"' }),
+      )}
+      ${field({ label: 'Categoria', name: 'category', type: 'select', value: current.category, options: categoryOptions('expense') })}
+      ${row(
+        field({ label: 'Começa em', name: 'startMonth', type: 'month', value: current.startMonth }),
+        field({ label: 'Termina em (opcional)', name: 'endMonth', type: 'month', value: current.endMonth ?? '', hint: 'Deixe vazio se for contínua.' }),
+      )}
+      ${field({ label: 'Observações', name: 'notes', type: 'textarea', value: current.notes, attrs: 'maxlength="300" placeholder="Opcional"' })}
+      ${bill ? field({ label: 'Conta ativa', name: 'active', type: 'checkbox', value: current.active, hint: 'Desative para parar de exibi-la nos próximos meses.' }) : ''}
+    `,
+    onSubmit(data) {
+      const startMonth = requireText(data.startMonth, 'o mês de início');
+      const endMonth = String(data.endMonth ?? '').trim() || null;
+      if (endMonth && endMonth < startMonth) {
+        throw new Error('O mês de término não pode ser anterior ao mês de início.');
+      }
+      const payload = {
+        name: requireText(data.name, 'o nome da conta'),
+        amount: requireMoney(data.amount),
+        dueDay: requireInt(data.dueDay, 'O dia do vencimento', 1, 31),
+        category: data.category,
+        startMonth,
+        endMonth,
+        notes: data.notes,
+      };
+      if (bill) {
+        store.updateBill(bill.id, { ...payload, active: data.active });
+        toast('Conta atualizada.');
+      } else {
+        store.addBill(payload);
+        toast('Conta mensal adicionada.');
+      }
+    },
+  });
+}
+
+export function openPayBillForm(store, item, today = todayISO()) {
+  const { bill, month, dueDate } = item;
+  const defaultDate = today.slice(0, 7) === month ? today : dueDate;
+
+  openModal({
+    title: `Pagar ${bill.name}`,
+    subtitle: `Referente a ${monthShort(month)} • vencimento ${formatDate(dueDate)}`,
+    submitLabel: 'Confirmar pagamento',
+    body: `
+      ${row(
+        field({ label: 'Valor pago', name: 'amount', type: 'money', value: centsToInput(bill.amount), attrs: 'autofocus' }),
+        field({ label: 'Data do pagamento', name: 'date', type: 'date', value: defaultDate }),
+      )}
+      ${field({ label: 'Registrar como saída nos lançamentos', name: 'register', type: 'checkbox', value: true, hint: 'Recomendado: assim o valor entra no saldo do mês.' })}
+    `,
+    onSubmit(data) {
+      store.payBill(bill.id, month, {
+        amount: requireMoney(data.amount),
+        date: requireText(data.date, 'a data'),
+        register: data.register,
+      });
+      toast(`${bill.name} marcada como paga.`);
+    },
+  });
+}
+
+export async function unpayBill(store, item) {
+  const ok = await confirmDialog({
+    title: 'Desfazer pagamento?',
+    message: `O pagamento de "${item.bill.name}" em ${monthShort(item.month)} será desfeito e o lançamento correspondente removido.`,
+    confirmLabel: 'Desfazer',
+  });
+  if (!ok) return;
+  store.unpayBill(item.bill.id, item.month);
+  toast('Pagamento desfeito.', { type: 'info' });
+}
+
+export async function deleteBill(store, bill) {
+  const ok = await confirmDialog({
+    title: 'Excluir conta mensal?',
+    message: `"${bill.name}" deixará de aparecer em todos os meses. Os lançamentos já registrados continuam no histórico.`,
+    confirmLabel: 'Excluir',
+  });
+  if (!ok) return;
+  store.deleteBill(bill.id);
+  toast('Conta excluída.');
+}
+
+/* ------------------------------------------------------------------ */
+/* Parcelamentos                                                       */
+/* ------------------------------------------------------------------ */
+
+export function openInstallmentForm(store, { inst = null } = {}) {
+  const thisMonth = monthKey();
+  const current = inst ?? {
+    description: '', category: 'compras', installmentAmount: 0, totalInstallments: 10,
+    paidInstallments: 0, firstMonth: thisMonth, dueDay: 10, notes: '',
+  };
+
+  openModal({
+    title: inst ? 'Editar parcelamento' : 'Novo parcelamento',
+    subtitle: 'Compras parceladas, financiamentos, empréstimos...',
+    submitLabel: inst ? 'Salvar alterações' : 'Adicionar parcelamento',
+    body: `
+      ${field({ label: 'Descrição', name: 'description', value: current.description, attrs: 'autofocus maxlength="60" placeholder="Ex.: Geladeira"' })}
+      ${segmented({
+        name: 'mode', value: 'parcel', options: [
+          { value: 'parcel', label: 'Informar valor da parcela' },
+          { value: 'total', label: 'Informar valor total' },
+        ],
+      })}
+      ${row(
+        field({ label: 'Valor da parcela', name: 'value', type: 'money', value: centsToInput(current.installmentAmount) }),
+        field({ label: 'Nº de parcelas', name: 'totalInstallments', type: 'number', value: current.totalInstallments, attrs: 'min="1" max="480" step="1"' }),
+      )}
+      ${row(
+        field({ label: 'Mês da 1ª parcela', name: 'firstMonth', type: 'month', value: current.firstMonth }),
+        field({ label: 'Dia do vencimento', name: 'dueDay', type: 'number', value: current.dueDay, attrs: 'min="1" max="31" step="1"' }),
+      )}
+      ${row(
+        field({ label: 'Parcelas já pagas', name: 'paidInstallments', type: 'number', value: current.paidInstallments, attrs: 'min="0" step="1"', hint: 'Sugerido automaticamente pelas datas.' }),
+        field({ label: 'Categoria', name: 'category', type: 'select', value: current.category, options: categoryOptions('expense') }),
+      )}
+      ${field({ label: 'Observações', name: 'notes', type: 'textarea', value: current.notes, attrs: 'maxlength="300" placeholder="Opcional (loja, cartão...)"' })}
+      <div class="preview" data-preview></div>
+    `,
+    onOpen(form) {
+      const els = form.elements;
+      let paidTouched = Boolean(inst);
+      const valueLabel = form.querySelector(`label[for="${els.value.id}"]`);
+
+      const compute = () => {
+        const n = Math.max(1, Number(els.totalInstallments.value) || 1);
+        const raw = toCents(els.value.value);
+        const value = Number.isFinite(raw) ? raw : 0;
+        const parcel = els.mode.value === 'total' ? Math.round(value / n) : value;
+        return { n, parcel, total: parcel * n };
+      };
+
+      const update = () => {
+        valueLabel.textContent = els.mode.value === 'total' ? 'Valor total' : 'Valor da parcela';
+        const { n, parcel, total } = compute();
+        if (!paidTouched && els.firstMonth.value) {
+          els.paidInstallments.value = Math.min(n, Math.max(0, monthDiff(els.firstMonth.value, thisMonth)));
+        }
+        const paid = Math.min(n, Number(els.paidInstallments.value) || 0);
+        const end = els.firstMonth.value ? monthShort(addMonths(els.firstMonth.value, n - 1)) : '—';
+        form.querySelector('[data-preview]').innerHTML = `
+          <div><span>Parcelas</span><strong>${n}x de <span class="money">${formatMoney(parcel)}</span></strong></div>
+          <div><span>Total</span><strong class="money">${formatMoney(total)}</strong></div>
+          <div><span>Falta pagar</span><strong class="money">${formatMoney((n - paid) * parcel)}</strong></div>
+          <div><span>Termina em</span><strong>${end}</strong></div>`;
+      };
+
+      els.paidInstallments.addEventListener('input', () => { paidTouched = true; });
+      els.mode.forEach?.((r) => r.addEventListener('change', () => {
+        // converte o valor digitado ao trocar o modo (parcela <-> total)
+        const n = Math.max(1, Number(els.totalInstallments.value) || 1);
+        const raw = toCents(els.value.value);
+        if (Number.isFinite(raw) && raw > 0) {
+          els.value.value = centsToInput(r.value === 'total' ? raw * n : Math.round(raw / n));
+        }
+        update();
+      }));
+      form.addEventListener('input', update);
+      update();
+    },
+    onSubmit(data) {
+      const totalInstallments = requireInt(data.totalInstallments, 'O número de parcelas', 1, 480);
+      const value = requireMoney(data.value, data.mode === 'total' ? 'valor total' : 'valor da parcela');
+      const payload = {
+        description: requireText(data.description, 'uma descrição'),
+        category: data.category,
+        installmentAmount: data.mode === 'total' ? Math.round(value / totalInstallments) : value,
+        totalInstallments,
+        paidInstallments: requireInt(data.paidInstallments || 0, 'Parcelas já pagas', 0, totalInstallments),
+        firstMonth: requireText(data.firstMonth, 'o mês da primeira parcela'),
+        dueDay: requireInt(data.dueDay, 'O dia do vencimento', 1, 31),
+        notes: data.notes,
+      };
+      if (inst) {
+        store.updateInstallment(inst.id, payload);
+        toast('Parcelamento atualizado.');
+      } else {
+        store.addInstallment(payload);
+        toast('Parcelamento adicionado.');
+      }
+    },
+  });
+}
+
+export function openPayInstallmentForm(store, inst, today = todayISO()) {
+  const info = installmentInfo(inst, today);
+  if (info.finished) return;
+
+  openModal({
+    title: `Pagar parcela ${info.nextNumber}/${info.total}`,
+    subtitle: `${inst.description} • ${formatMoney(inst.installmentAmount)} • vencimento ${formatDate(info.nextDueDate)}`,
+    submitLabel: 'Confirmar pagamento',
+    body: `
+      ${field({ label: 'Data do pagamento', name: 'date', type: 'date', value: today, attrs: 'autofocus' })}
+      ${field({ label: 'Registrar como saída nos lançamentos', name: 'register', type: 'checkbox', value: true, hint: 'Recomendado: assim o valor entra no saldo do mês.' })}
+    `,
+    onSubmit(data) {
+      store.payInstallment(inst.id, { date: requireText(data.date, 'a data'), register: data.register });
+      const remaining = info.remainingCount - 1;
+      toast(remaining === 0 ? `🎉 ${inst.description} quitado!` : `Parcela paga. Faltam ${remaining}.`);
+    },
+  });
+}
+
+export async function undoInstallment(store, inst) {
+  const ok = await confirmDialog({
+    title: 'Desfazer último pagamento?',
+    message: `A parcela ${inst.paidInstallments}/${inst.totalInstallments} de "${inst.description}" voltará a ficar em aberto e o lançamento correspondente será removido.`,
+    confirmLabel: 'Desfazer',
+  });
+  if (!ok) return;
+  store.undoInstallment(inst.id);
+  toast('Pagamento desfeito.', { type: 'info' });
+}
+
+export async function deleteInstallment(store, inst) {
+  const ok = await confirmDialog({
+    title: 'Excluir parcelamento?',
+    message: `"${inst.description}" será removido. Os lançamentos já registrados continuam no histórico.`,
+    confirmLabel: 'Excluir',
+  });
+  if (!ok) return;
+  store.deleteInstallment(inst.id);
+  toast('Parcelamento excluído.');
+}

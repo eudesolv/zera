@@ -1,0 +1,85 @@
+/* =========================================================
+   Design tokens — cores, espaçamentos, sombras e tipografia.
+   Para mudar a identidade visual, altere apenas este arquivo.
+   ========================================================= */
+
+:root {
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+
+  --sidebar-w: 248px;
+  --content-max: 1240px;
+
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --t-fast: 120ms var(--ease);
+  --t: 200ms var(--ease);
+
+  /* cores semânticas (iguais nos dois temas) */
+  --primary: #7c5cff;
+  --primary-2: #a78bfa;
+  --primary-grad: linear-gradient(135deg, #7c5cff 0%, #9f7bff 50%, #c084fc 100%);
+  --income: #22c55e;
+  --expense: #f43f5e;
+  --warning: #f59e0b;
+  --info: #38bdf8;
+  --violet: #a855f7;
+}
+
+/* ---------- Tema escuro (padrão) ---------- */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0b0d17;
+  --bg-glow-1: rgba(124, 92, 255, .16);
+  --bg-glow-2: rgba(34, 211, 238, .07);
+  --surface: #12152a;
+  --surface-2: #181c35;
+  --surface-3: #20254a;
+  --surface-glass: rgba(18, 21, 42, .72);
+  --border: rgba(255, 255, 255, .07);
+  --border-strong: rgba(255, 255, 255, .13);
+  --text: #eef0ff;
+  --text-2: #a4a9c9;
+  --text-3: #6b7099;
+  --shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 30px -12px rgba(0, 0, 0, .55);
+  --shadow-lg: 0 30px 80px -20px rgba(0, 0, 0, .7);
+  --income-soft: rgba(34, 197, 94, .13);
+  --expense-soft: rgba(244, 63, 94, .13);
+  --warning-soft: rgba(245, 158, 11, .14);
+  --primary-soft: rgba(124, 92, 255, .16);
+  --violet-soft: rgba(168, 85, 247, .15);
+  --neutral-soft: rgba(148, 163, 184, .12);
+  --chart-grid: rgba(255, 255, 255, .06);
+}
+
+/* ---------- Tema claro ---------- */
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f5f6fb;
+  --bg-glow-1: rgba(124, 92, 255, .12);
+  --bg-glow-2: rgba(34, 211, 238, .08);
+  --surface: #ffffff;
+  --surface-2: #f3f4fa;
+  --surface-3: #e9ebf5;
+  --surface-glass: rgba(255, 255, 255, .78);
+  --border: rgba(15, 23, 42, .08);
+  --border-strong: rgba(15, 23, 42, .15);
+  --text: #141831;
+  --text-2: #565c7e;
+  --text-3: #8b90ae;
+  --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -12px rgba(15, 23, 42, .12);
+  --shadow-lg: 0 30px 80px -20px rgba(15, 23, 42, .3);
+  --income: #16a34a;
+  --expense: #e11d48;
+  --income-soft: rgba(22, 163, 74, .1);
+  --expense-soft: rgba(225, 29, 72, .09);
+  --warning-soft: rgba(245, 158, 11, .13);
+  --primary-soft: rgba(124, 92, 255, .1);
+  --violet-soft: rgba(168, 85, 247, .1);
+  --neutral-soft: rgba(100, 116, 139, .1);
+  --chart-grid: rgba(15, 23, 42, .07);
+}

@@ -1,0 +1,351 @@
+/**
+ * Regras de negócio e cálculos financeiros.
+ * Todas as funções são PURAS (não acessam DOM nem storage), o que permite
+ * testá-las facilmente com `node --test`.
+ */
+import { getCategory } from '../config/categories.js';
+import {
+  addMonths, dueDateFor, monthDiff, parseISODate, sum, todayISO, toISODate,
+} from '../utils.js';
+
+export const DUE_SOON_DAYS = 5;
+
+/* ------------------------------------------------------------------ */
+/* Datas / status                                                      */
+/* ------------------------------------------------------------------ */
+
+export const daysBetween = (fromIso, toIso) =>
+  Math.round((parseISODate(toIso) - parseISODate(fromIso)) / 86_400_000);
+
+/** 'overdue' (vencido), 'due-soon' (vence em breve) ou 'pending' (em aberto). */
+export function dueStatus(dueIso, today = todayISO(), soonDays = DUE_SOON_DAYS) {
+  const diff = daysBetween(today, dueIso);
+  if (diff < 0) return 'overdue';
+  if (diff <= soonDays) return 'due-soon';
+  return 'pending';
+}
+
+/* ------------------------------------------------------------------ */
+/* Lançamentos                                                         */
+/* ------------------------------------------------------------------ */
+
+export const inMonth = (tx, month) => tx.date.slice(0, 7) === month;
+
+export function sortTransactions(list) {
+  return [...list].sort((a, b) =>
+    b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+}
+
+/** Filtra lançamentos por mês, tipo, categoria e texto. */
+export function filterTransactions(list, { month, type = 'all', category = 'all', query = '' } = {}) {
+  const q = query.trim().toLowerCase();
+  return sortTransactions(list.filter((t) =>
+    (!month || inMonth(t, month))
+    && (type === 'all' || t.type === type)
+    && (category === 'all' || t.category === category)
+    && (!q || t.description.toLowerCase().includes(q) || (t.notes ?? '').toLowerCase().includes(q))));
+}
+
+/** Agrupa lançamentos (já ordenados) por data. */
+export function groupByDate(list) {
+  const groups = new Map();
+  for (const t of list) {
+    if (!groups.has(t.date)) groups.set(t.date, []);
+    groups.get(t.date).push(t);
+  }
+  return [...groups].map(([date, items]) => ({
+    date,
+    items,
+    total: sum(items, (t) => (t.type === 'income' ? t.amount : -t.amount)),
+  }));
+}
+
+export function summarize(list) {
+  const income = sum(list.filter((t) => t.type === 'income'), (t) => t.amount);
+  const expense = sum(list.filter((t) => t.type === 'expense'), (t) => t.amount);
+  return { income, expense, balance: income - expense, count: list.length };
+}
+
+export const monthSummary = (state, month) => summarize(state.transactions.filter((t) => inMonth(t, month)));
+
+/** Saldo acumulado de todos os lançamentos até o fim do mês informado. */
+export function balanceUntil(state, month) {
+  return sum(state.transactions.filter((t) => t.date.slice(0, 7) <= month),
+    (t) => (t.type === 'income' ? t.amount : -t.amount));
+}
+
+/** Totais de entradas/saídas dos últimos `count` meses terminando em `endMonth`. */
+export function monthlySeries(state, endMonth, count = 6) {
+  return Array.from({ length: count }, (_, i) => {
+    const month = addMonths(endMonth, i - count + 1);
+    return { month, ...monthSummary(state, month) };
+  });
+}
+
+/** Saídas do mês agrupadas por categoria, ordenadas da maior para a menor. */
+export function expensesByCategory(state, month) {
+  const totals = new Map();
+  for (const t of state.transactions) {
+    if (t.type !== 'expense' || !inMonth(t, month)) continue;
+    totals.set(t.category, (totals.get(t.category) ?? 0) + t.amount);
+  }
+  return [...totals]
+    .map(([id, total]) => ({ ...getCategory('expense', id), total }))
+    .sort((a, b) => b.total - a.total);
+}
+
+/* ------------------------------------------------------------------ */
+/* Contas mensais                                                      */
+/* ------------------------------------------------------------------ */
+
+/** Uma conta aparece no mês se está dentro da vigência e ativa (ou foi paga nele). */
+export const billAppliesTo = (bill, month) => {
+  if (Boolean(bill.payments[month])) return true;
+  if (!bill.active || bill.startMonth > month) return false;
+  if (bill.endMonth && month > bill.endMonth) return false;
+  return true;
+};
+
+export function billsForMonth(state, month, today = todayISO()) {
+  return state.bills
+    .filter((b) => billAppliesTo(b, month))
+    .map((bill) => {
+      const payment = bill.payments[month] ?? null;
+      const dueDate = dueDateFor(month, bill.dueDay);
+      return {
+        bill,
+        month,
+        payment,
+        dueDate,
+        amount: payment?.amount ?? bill.amount,
+        status: payment ? 'paid' : dueStatus(dueDate, today),
+      };
+    })
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.bill.name.localeCompare(b.bill.name));
+}
+
+export function billsSummary(items) {
+  const paidItems = items.filter((i) => i.payment);
+  const total = sum(items, (i) => i.amount);
+  const paid = sum(paidItems, (i) => i.amount);
+  return {
+    total,
+    paid,
+    pending: total - paid,
+    count: items.length,
+    paidCount: paidItems.length,
+    overdueCount: items.filter((i) => i.status === 'overdue').length,
+    progress: total ? paid / total : 0,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Parcelamentos                                                       */
+/* ------------------------------------------------------------------ */
+
+export const installmentDueDate = (inst, number) =>
+  dueDateFor(addMonths(inst.firstMonth, number - 1), inst.dueDay);
+
+/** Informações derivadas de um parcelamento (quanto falta, próxima parcela, status...). */
+export function installmentInfo(inst, today = todayISO()) {
+  const total = inst.totalInstallments;
+  const paid = inst.paidInstallments;
+  const remainingCount = Math.max(0, total - paid);
+  const finished = remainingCount === 0;
+  const nextNumber = finished ? null : paid + 1;
+  const nextDueDate = finished ? null : installmentDueDate(inst, nextNumber);
+
+  let overdueCount = 0;
+  for (let n = paid + 1; n <= total && installmentDueDate(inst, n) < today; n += 1) overdueCount += 1;
+
+  return {
+    total,
+    paid,
+    remainingCount,
+    finished,
+    nextNumber,
+    nextDueDate,
+    nextMonth: finished ? null : addMonths(inst.firstMonth, paid),
+    endMonth: addMonths(inst.firstMonth, total - 1),
+    totalAmount: total * inst.installmentAmount,
+    paidAmount: paid * inst.installmentAmount,
+    remainingAmount: remainingCount * inst.installmentAmount,
+    progress: total ? paid / total : 0,
+    overdueCount,
+    status: finished ? 'finished' : dueStatus(nextDueDate, today),
+  };
+}
+
+/** Parcelas que vencem no mês informado. */
+export function installmentsForMonth(state, month, today = todayISO()) {
+  return state.installments
+    .map((inst) => {
+      const number = monthDiff(inst.firstMonth, month) + 1;
+      if (number < 1 || number > inst.totalInstallments) return null;
+      const dueDate = installmentDueDate(inst, number);
+      const paid = number <= inst.paidInstallments;
+      return {
+        inst,
+        number,
+        dueDate,
+        amount: inst.installmentAmount,
+        paid,
+        status: paid ? 'paid' : dueStatus(dueDate, today),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+}
+
+export function installmentsSummary(state, month, today = todayISO()) {
+  const infos = state.installments.map((inst) => ({ inst, info: installmentInfo(inst, today) }));
+  const active = infos.filter((x) => !x.info.finished);
+  const ofMonth = installmentsForMonth(state, month, today);
+  return {
+    activeCount: active.length,
+    finishedCount: infos.length - active.length,
+    totalRemaining: sum(active, (x) => x.info.remainingAmount),
+    remainingParcels: sum(active, (x) => x.info.remainingCount),
+    overdueCount: sum(active, (x) => x.info.overdueCount),
+    monthTotal: sum(ofMonth, (x) => x.amount),
+    monthPending: sum(ofMonth.filter((x) => !x.paid), (x) => x.amount),
+    lastEndMonth: active.reduce((max, x) => (x.info.endMonth > max ? x.info.endMonth : max), ''),
+  };
+}
+
+/** Projeção do valor de parcelas em aberto para os próximos `count` meses. */
+export function installmentProjection(state, fromMonth, count = 12) {
+  return Array.from({ length: count }, (_, i) => {
+    const month = addMonths(fromMonth, i);
+    const total = sum(state.installments, (inst) => {
+      const n = monthDiff(inst.firstMonth, month) + 1;
+      return n >= 1 && n <= inst.totalInstallments && n > inst.paidInstallments ? inst.installmentAmount : 0;
+    });
+    return { month, total };
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Próximos vencimentos (contas + parcelas)                            */
+/* ------------------------------------------------------------------ */
+
+export function upcomingDues(state, today = todayISO(), horizonDays = 10) {
+  const limit = toISODate(new Date(parseISODate(today).getTime() + horizonDays * 86_400_000));
+  const current = today.slice(0, 7);
+  const items = [];
+
+  for (const month of [addMonths(current, -1), current, addMonths(current, 1)]) {
+    for (const b of billsForMonth(state, month, today)) {
+      if (b.payment || b.dueDate > limit) continue;
+      items.push({
+        kind: 'bill', id: b.bill.id, month, title: b.bill.name, amount: b.amount,
+        dueDate: b.dueDate, status: b.status, category: b.bill.category,
+      });
+    }
+  }
+
+  for (const inst of state.installments) {
+    for (let n = inst.paidInstallments + 1; n <= inst.totalInstallments; n += 1) {
+      const dueDate = installmentDueDate(inst, n);
+      if (dueDate > limit) break;
+      items.push({
+        kind: 'installment', id: inst.id, number: n, total: inst.totalInstallments,
+        title: inst.description, amount: inst.installmentAmount, dueDate,
+        status: dueStatus(dueDate, today), category: inst.category,
+      });
+    }
+  }
+
+  return items.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+}
+
+/* ------------------------------------------------------------------ */
+/* Linha do tempo: até onde acabam as contas / parcelamentos          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Calcula o horizonte completo até a última conta/parcelamento com fim definido,
+ * retornando mês a mês quanto há de compromissos e a lista de marcos de término.
+ */
+export function obligationsTimeline(state, fromMonth) {
+  const activeInst = state.installments
+    .map((inst) => ({ inst, info: installmentInfo(inst, `${fromMonth}-01`) }))
+    .filter((x) => !x.info.finished && x.info.endMonth >= fromMonth);
+
+  const boundedBills = state.bills.filter((b) => b.active && b.endMonth && b.endMonth >= fromMonth);
+  const ongoingBills = state.bills.filter((b) => b.active && !b.endMonth);
+
+  const endMonths = [
+    ...activeInst.map((x) => x.info.endMonth),
+    ...boundedBills.map((b) => b.endMonth),
+  ];
+
+  // Se houver itens com término futuro, projeta até 1 mês depois do último término (mín. 6, máx. 60 meses)
+  let lastEndMonth = endMonths.reduce((max, m) => (m > max ? m : max), '');
+  const span = lastEndMonth ? Math.min(60, Math.max(6, monthDiff(fromMonth, lastEndMonth) + 2)) : 12;
+
+  const months = Array.from({ length: span }, (_, i) => {
+    const month = addMonths(fromMonth, i);
+
+    const installmentsTotal = sum(state.installments, (inst) => {
+      const n = monthDiff(inst.firstMonth, month) + 1;
+      return n >= 1 && n <= inst.totalInstallments && n > inst.paidInstallments ? inst.installmentAmount : 0;
+    });
+
+    const boundedBillsTotal = sum(boundedBills, (b) =>
+      (b.startMonth <= month && month <= b.endMonth && !b.payments[month] ? b.amount : 0));
+
+    const ongoingBillsTotal = sum(ongoingBills, (b) =>
+      (b.startMonth <= month && !b.payments[month] ? b.amount : 0));
+
+    return {
+      month,
+      installmentsTotal,
+      boundedBillsTotal,
+      finiteTotal: installmentsTotal + boundedBillsTotal,
+      ongoingBillsTotal,
+      grandTotal: installmentsTotal + boundedBillsTotal + ongoingBillsTotal,
+    };
+  });
+
+  // Marcos: cada item que se encerra e em qual mês
+  const milestones = [
+    ...activeInst.map(({ inst, info }) => ({
+      kind: 'installment',
+      id: inst.id,
+      title: inst.description,
+      category: inst.category,
+      monthlyAmount: inst.installmentAmount,
+      remainingAmount: info.remainingAmount,
+      remainingMonths: info.remainingCount,
+      startMonth: inst.firstMonth,
+      endMonth: info.endMonth,
+    })),
+    ...boundedBills.map((b) => {
+      const remainingMonths = Math.max(0, monthDiff(fromMonth, b.endMonth) + 1);
+      return {
+        kind: 'bill',
+        id: b.id,
+        title: b.name,
+        category: b.category,
+        monthlyAmount: b.amount,
+        remainingAmount: remainingMonths * b.amount,
+        remainingMonths,
+        startMonth: b.startMonth,
+        endMonth: b.endMonth,
+      };
+    }),
+  ].sort((a, b) => a.endMonth.localeCompare(b.endMonth) || b.monthlyAmount - a.monthlyAmount);
+
+  return {
+    fromMonth,
+    lastEndMonth: lastEndMonth || null,
+    freeMonth: lastEndMonth ? addMonths(lastEndMonth, 1) : null,
+    monthsUntilFree: lastEndMonth ? Math.max(0, monthDiff(fromMonth, lastEndMonth) + 1) : 0,
+    totalFiniteRemaining: sum(milestones, (m) => m.remainingAmount),
+    ongoingMonthlyTotal: sum(ongoingBills, (b) => b.amount),
+    ongoingCount: ongoingBills.length,
+    months,
+    milestones,
+  };
+}

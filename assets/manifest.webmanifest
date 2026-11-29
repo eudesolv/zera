@@ -1,0 +1,18 @@
+{
+  "name": "Zera — Finanças Pessoais",
+  "short_name": "Zera",
+  "description": "Zera — controle financeiro pessoal: entradas, saídas, contas mensais, parcelamentos e horizonte até zerar as contas.",
+  "lang": "pt-BR",
+  "start_url": "../index.html",
+  "display": "standalone",
+  "background_color": "#0b0d17",
+  "theme_color": "#0b0d17",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

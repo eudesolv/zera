@@ -1,0 +1,208 @@
+/**
+ * Tela: Visão geral (dashboard).
+ */
+import {
+  balanceUntil, billsForMonth, billsSummary, expensesByCategory, installmentsSummary,
+  monthlySeries, monthSummary, obligationsTimeline, sortTransactions, upcomingDues,
+} from '../services/finance.js';
+import { areaRunwayChart, barChart, donutChart } from '../ui/charts.js';
+import {
+  button, categoryIcon, dueText, emptyState, money, pageHeader, progressBar, statCard, statusBadge, txMoney,
+} from '../ui/components.js';
+import { openPayBillForm, openPayInstallmentForm, openTransactionForm } from '../ui/dialogs.js';
+import {
+  escapeHtml, formatDate, formatMoney, monthLabel, monthShort, plural,
+} from '../utils.js';
+
+function renderUpcoming(ctx) {
+  const items = upcomingDues(ctx.state, ctx.today, 10).slice(0, 6);
+  if (!items.length) {
+    return emptyState({ icon: 'checkCircle', title: 'Tudo em dia!', text: 'Nenhuma conta ou parcela vencendo nos próximos 10 dias.' });
+  }
+  return `<ul class="list">${items.map((it) => `
+    <li class="list-item">
+      ${categoryIcon('expense', it.category)}
+      <div class="list-item__main">
+        <strong>${escapeHtml(it.title)}${it.kind === 'installment' ? ` <span class="muted">${it.number}/${it.total}</span>` : ''}</strong>
+        <span class="muted">${it.kind === 'bill' ? 'Conta mensal' : 'Parcela'} • ${formatDate(it.dueDate)}</span>
+      </div>
+      <div class="list-item__end">
+        ${money(it.amount)}
+        ${statusBadge(it.status, dueText(it.dueDate, it.status, ctx.today))}
+      </div>
+      <button type="button" class="btn btn--soft btn--sm" data-action="pay-due" data-kind="${it.kind}" data-id="${it.id}" data-month="${it.month ?? ''}">Pagar</button>
+    </li>`).join('')}</ul>`;
+}
+
+function renderRecent(ctx) {
+  const items = sortTransactions(ctx.state.transactions).slice(0, 6);
+  if (!items.length) {
+    return emptyState({ icon: 'receipt', title: 'Nenhum lançamento ainda', text: 'Adicione sua primeira entrada ou saída.' });
+  }
+  return `<ul class="list">${items.map((t) => `
+    <li class="list-item">
+      ${categoryIcon(t.type, t.category)}
+      <div class="list-item__main">
+        <strong>${escapeHtml(t.description)}</strong>
+        <span class="muted">${formatDate(t.date)}</span>
+      </div>
+      <div class="list-item__end">${txMoney(t)}</div>
+    </li>`).join('')}</ul>`;
+}
+
+function renderCategories(ctx) {
+  const cats = expensesByCategory(ctx.state, ctx.month);
+  const total = cats.reduce((a, c) => a + c.total, 0);
+  if (!cats.length) {
+    return emptyState({ icon: 'scale', title: 'Sem saídas neste mês', text: 'Os gastos por categoria aparecerão aqui.' });
+  }
+  const top = cats.slice(0, 6);
+  const rest = cats.slice(6);
+  if (rest.length) top.push({ id: 'rest', label: 'Demais', color: '#475569', total: rest.reduce((a, c) => a + c.total, 0) });
+  return `
+    <div class="category-chart">
+      ${donutChart({ items: top.map((c) => ({ label: c.label, value: c.total, color: c.color })), centerTitle: 'Total', centerValue: formatMoney(total) })}
+      <ul class="legend">${top.map((c) => `
+        <li>
+          <i style="--cat:${c.color}"></i>
+          <span>${escapeHtml(c.label)}</span>
+          <span class="legend__pct">${Math.round((c.total / total) * 100)}%</span>
+          ${money(c.total)}
+        </li>`).join('')}</ul>
+    </div>`;
+}
+
+export const dashboardView = {
+  id: 'dashboard',
+  title: 'Visão geral',
+  usesMonth: true,
+
+  render(ctx) {
+    const { state, month, today } = ctx;
+    const summary = monthSummary(state, month);
+    const balance = balanceUntil(state, month);
+    const bills = billsSummary(billsForMonth(state, month, today));
+    const inst = installmentsSummary(state, month, today);
+    const series = monthlySeries(state, month, 6);
+    const isEmpty = !state.transactions.length && !state.bills.length && !state.installments.length;
+
+    const welcome = isEmpty ? `
+      <section class="card welcome">
+        <div>
+          <h2>Bem-vindo ao Zera 👋</h2>
+          <p>Registre entradas e saídas, controle contas mensais e veja exatamente quando seus parcelamentos chegam ao zero.
+          Seus dados ficam salvos apenas na sua conta neste navegador.</p>
+        </div>
+        <div class="welcome__actions">
+          ${button('Primeiro lançamento', { action: 'new-tx', ic: 'plus' })}
+          ${button('Ver com dados de exemplo', { action: 'load-sample', variant: 'ghost', ic: 'sparkles' })}
+        </div>
+      </section>` : '';
+
+    return `
+      ${pageHeader({
+        title: 'Visão geral',
+        subtitle: `Resumo de <strong>${monthLabel(month)}</strong>`,
+        actions: `
+          ${button('Entrada', { action: 'new-income', variant: 'soft-income', ic: 'arrowUp' })}
+          ${button('Saída', { action: 'new-expense', variant: 'soft-expense', ic: 'arrowDown' })}`,
+      })}
+      ${welcome}
+      <section class="stats">
+        ${statCard({
+          label: 'Saldo do mês', icon: 'scale', variant: summary.balance >= 0 ? 'primary' : 'danger',
+          value: money(summary.balance),
+          footer: `Saldo acumulado: ${money(balance, { className: balance < 0 ? 'money--expense' : '' })}`,
+        })}
+        ${statCard({ label: 'Entradas', icon: 'arrowUp', variant: 'income', value: money(summary.income), footer: plural(state.transactions.filter((t) => t.type === 'income' && t.date.startsWith(month)).length, 'lançamento') })}
+        ${statCard({ label: 'Saídas', icon: 'arrowDown', variant: 'expense', value: money(summary.expense), footer: summary.income ? `${Math.round((summary.expense / summary.income) * 100)}% das entradas` : '&nbsp;' })}
+        ${statCard({
+          label: 'Contas do mês', icon: 'calendar', variant: 'warning',
+          value: money(bills.pending),
+          footer: bills.count ? `${progressBar(bills.progress, { variant: 'success' })}<span>${bills.paidCount} de ${bills.count} pagas${bills.overdueCount ? ` • <b class="text-danger">${bills.overdueCount} vencida(s)</b>` : ''}</span>` : 'Nenhuma conta cadastrada',
+        })}
+        ${statCard({
+          label: 'Falta de parcelas', icon: 'card', variant: 'violet',
+          value: money(inst.totalRemaining),
+          footer: inst.activeCount ? `${plural(inst.remainingParcels, 'parcela')} em ${plural(inst.activeCount, 'parcelamento')}${inst.lastEndMonth ? ` • até ${monthShort(inst.lastEndMonth)}` : ''}` : 'Nenhum parcelamento ativo',
+        })}
+      </section>
+
+      <section class="grid grid--2-1">
+        <article class="card">
+          <header class="card__header">
+            <div><h2 class="card__title">Entradas x Saídas</h2><p class="card__subtitle">Últimos 6 meses</p></div>
+            <div class="chart-legend"><span class="dot dot--income"></span>Entradas<span class="dot dot--expense"></span>Saídas</div>
+          </header>
+          ${barChart({
+            labels: series.map((s) => monthShort(s.month)),
+            series: [
+              { name: 'Entradas', className: 'is-income', values: series.map((s) => s.income) },
+              { name: 'Saídas', className: 'is-expense', values: series.map((s) => s.expense) },
+            ],
+            highlight: series.length - 1,
+          })}
+        </article>
+        <article class="card">
+          <header class="card__header"><div><h2 class="card__title">Gastos por categoria</h2><p class="card__subtitle">${monthLabel(month)}</p></div></header>
+          ${renderCategories(ctx)}
+        </article>
+      </section>
+
+      <section class="grid grid--2">
+        <article class="card">
+          <header class="card__header">
+            <div><h2 class="card__title">Próximos vencimentos</h2><p class="card__subtitle">Vencidos e próximos 10 dias</p></div>
+            <a class="link" href="#/contas">Ver contas</a>
+          </header>
+          ${renderUpcoming(ctx)}
+        </article>
+        <article class="card">
+          <header class="card__header">
+            <div><h2 class="card__title">Últimos lançamentos</h2><p class="card__subtitle">Movimentações mais recentes</p></div>
+            <a class="link" href="#/lancamentos">Ver todos</a>
+          </header>
+          ${renderRecent(ctx)}
+        </article>
+      </section>
+
+      ${(() => {
+        const tl = obligationsTimeline(state, month);
+        if (!tl.milestones.length) return '';
+        const zeroIdx = tl.freeMonth ? tl.months.findIndex((m) => m.month === tl.freeMonth) : -1;
+        return `
+          <article class="card">
+            <header class="card__header">
+              <div>
+                <h2 class="card__title">Até onde acabam as contas</h2>
+                <p class="card__subtitle">Último compromisso termina em <strong>${monthShort(tl.lastEndMonth)}</strong> • livre em <strong>${monthLabel(tl.freeMonth)}</strong></p>
+              </div>
+              <a class="link" href="#/horizonte">Ver detalhes</a>
+            </header>
+            ${areaRunwayChart({
+              labels: tl.months.map((m) => monthShort(m.month)),
+              values: tl.months.map((m) => m.finiteTotal),
+              height: 205,
+              zeroIndex: zeroIdx,
+            })}
+          </article>`;
+      })()}`;
+  },
+
+  actions: {
+    'new-tx': (el, ctx) => openTransactionForm(ctx.store, { date: ctx.defaultDate() }),
+    'new-income': (el, ctx) => openTransactionForm(ctx.store, { type: 'income', date: ctx.defaultDate() }),
+    'new-expense': (el, ctx) => openTransactionForm(ctx.store, { type: 'expense', date: ctx.defaultDate() }),
+    'load-sample': (el, ctx) => ctx.loadSample(),
+    'pay-due': (el, ctx) => {
+      const { kind, id, month } = el.dataset;
+      if (kind === 'bill') {
+        const item = billsForMonth(ctx.state, month, ctx.today).find((b) => b.bill.id === id);
+        if (item) openPayBillForm(ctx.store, item, ctx.today);
+      } else {
+        const inst = ctx.state.installments.find((i) => i.id === id);
+        if (inst) openPayInstallmentForm(ctx.store, inst, ctx.today);
+      }
+    },
+  },
+};

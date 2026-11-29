@@ -1,0 +1,366 @@
+/**
+ * Camada de dados do Zera.
+ *
+ * - Mantém o estado da aplicação em memória;
+ * - Persiste tudo no `localStorage` do navegador (ou em qualquer objeto
+ *   compatível com a interface Storage — útil para testes);
+ * - Expõe "ações" que são a ÚNICA forma de alterar os dados;
+ * - Notifica os assinantes (a interface) a cada alteração.
+ */
+import { uid, todayISO, monthKey } from './utils.js';
+
+export const STORAGE_KEY = 'zera:data';
+export const LEGACY_STORAGE_KEY = 'zera:data';
+export const OLD_MONETA_PREFIX = 'moneta:';
+export const storageKeyForUser = (userId) => (userId ? `zera:data:${userId}` : STORAGE_KEY);
+export const SCHEMA_VERSION = 1;
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH = /^\d{4}-\d{2}$/;
+const optMonth = (v) => (typeof v === 'string' && MONTH.test(v) ? v : null);
+
+export const createEmptyState = () => ({
+  version: SCHEMA_VERSION,
+  transactions: [],
+  bills: [],
+  installments: [],
+  settings: { theme: 'dark', privacy: false },
+  updatedAt: null,
+});
+
+/* ------------------------------------------------------------------ */
+/* Normalização / validação                                            */
+/* ------------------------------------------------------------------ */
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const int = (v, def = 0) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.round(Number(v)) : def);
+const str = (v, def = '') => (typeof v === 'string' ? v.trim() : def);
+const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+const date = (v, def = todayISO()) => (typeof v === 'string' && ISO_DATE.test(v) ? v : def);
+const month = (v, def = monthKey()) => (typeof v === 'string' && MONTH.test(v) ? v : def);
+
+export function normalizeTransaction(raw) {
+  if (!isObj(raw)) return null;
+  const t = {
+    id: str(raw.id) || uid(),
+    type: raw.type === 'income' ? 'income' : 'expense',
+    description: str(raw.description) || 'Sem descrição',
+    amount: Math.abs(int(raw.amount)),
+    category: str(raw.category) || 'outros',
+    date: date(raw.date),
+    notes: str(raw.notes),
+    createdAt: str(raw.createdAt) || new Date().toISOString(),
+  };
+  if (str(raw.billId)) {
+    t.billId = raw.billId;
+    t.billMonth = month(raw.billMonth, t.date.slice(0, 7));
+  }
+  if (str(raw.installmentId)) {
+    t.installmentId = raw.installmentId;
+    t.installmentNumber = Math.max(1, int(raw.installmentNumber, 1));
+  }
+  return t;
+}
+
+export function normalizeBill(raw) {
+  if (!isObj(raw)) return null;
+  const payments = {};
+  if (isObj(raw.payments)) {
+    for (const [key, p] of Object.entries(raw.payments)) {
+      if (!MONTH.test(key) || !isObj(p)) continue;
+      payments[key] = {
+        amount: Math.abs(int(p.amount)),
+        date: date(p.date, `${key}-01`),
+        transactionId: str(p.transactionId) || null,
+      };
+    }
+  }
+  return {
+    id: str(raw.id) || uid(),
+    name: str(raw.name) || 'Conta sem nome',
+    amount: Math.abs(int(raw.amount)),
+    dueDay: clamp(int(raw.dueDay, 10), 1, 31),
+    category: str(raw.category) || 'contas',
+    startMonth: month(raw.startMonth),
+    endMonth: optMonth(raw.endMonth),
+    active: raw.active !== false,
+    notes: str(raw.notes),
+    payments,
+    createdAt: str(raw.createdAt) || new Date().toISOString(),
+  };
+}
+
+export function normalizeInstallment(raw) {
+  if (!isObj(raw)) return null;
+  const total = Math.max(1, int(raw.totalInstallments, 1));
+  return {
+    id: str(raw.id) || uid(),
+    description: str(raw.description) || 'Compra parcelada',
+    category: str(raw.category) || 'compras',
+    installmentAmount: Math.abs(int(raw.installmentAmount)),
+    totalInstallments: total,
+    paidInstallments: clamp(int(raw.paidInstallments), 0, total),
+    firstMonth: month(raw.firstMonth),
+    dueDay: clamp(int(raw.dueDay, 10), 1, 31),
+    notes: str(raw.notes),
+    createdAt: str(raw.createdAt) || new Date().toISOString(),
+  };
+}
+
+/** Valida e completa um objeto de dados (usado ao carregar e ao importar backup). */
+export function normalizeState(raw) {
+  if (!isObj(raw)) throw new Error('Formato de dados não reconhecido.');
+  const list = (v, fn) => (Array.isArray(v) ? v.map(fn).filter(Boolean) : []);
+  const base = createEmptyState();
+  return {
+    version: SCHEMA_VERSION,
+    transactions: list(raw.transactions, normalizeTransaction),
+    bills: list(raw.bills, normalizeBill),
+    installments: list(raw.installments, normalizeInstallment),
+    settings: {
+      theme: raw.settings?.theme === 'light' ? 'light' : base.settings.theme,
+      privacy: raw.settings?.privacy === true,
+    },
+    updatedAt: str(raw.updatedAt) || null,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Store                                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Cria uma instância do store.
+ * @param {Storage | null} storage objeto com getItem/setItem/removeItem (ex.: localStorage)
+ * @param {string} [initialKey] chave inicial do storage (ex.: `moneta:data:<userId>`)
+ */
+export function createStore(storage = null, initialKey = STORAGE_KEY) {
+  const listeners = new Set();
+  let activeKey = initialKey;
+  let state = load();
+
+  function load() {
+    try {
+      const raw = storage?.getItem(activeKey);
+      return raw ? normalizeState(JSON.parse(raw)) : createEmptyState();
+    } catch (err) {
+      console.error('[Zera] Falha ao carregar dados, iniciando vazio.', err);
+      return createEmptyState();
+    }
+  }
+
+  function persist() {
+    state.updatedAt = new Date().toISOString();
+    try {
+      storage?.setItem(activeKey, JSON.stringify(state));
+    } catch (err) {
+      console.error('[Zera] Falha ao salvar dados.', err);
+    }
+  }
+
+  function commit(mutator) {
+    const result = mutator(state);
+    persist();
+    listeners.forEach((fn) => fn(state));
+    return result;
+  }
+
+  const findOrThrow = (list, id, label) => {
+    const item = list.find((x) => x.id === id);
+    if (!item) throw new Error(`${label} não encontrado(a).`);
+    return item;
+  };
+
+  const createTx = (s, data) => {
+    const tx = normalizeTransaction({ ...data, id: uid(), createdAt: new Date().toISOString() });
+    s.transactions.push(tx);
+    return tx;
+  };
+
+  const removeTx = (s, predicate) => {
+    s.transactions = s.transactions.filter((t) => !predicate(t));
+  };
+
+  return {
+    getState: () => state,
+    getActiveKey: () => activeKey,
+
+    /** Troca o escopo de dados ao alternar de conta de usuário. */
+    switchKey(nextKey) {
+      if (nextKey === activeKey) return;
+      activeKey = nextKey;
+      state = load();
+      listeners.forEach((fn) => fn(state));
+    },
+
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+
+    /* ---------- Lançamentos ---------- */
+
+    addTransaction: (data) => commit((s) => createTx(s, data)),
+
+    updateTransaction: (id, data) =>
+      commit((s) => {
+        const tx = findOrThrow(s.transactions, id, 'Lançamento');
+        Object.assign(tx, normalizeTransaction({ ...tx, ...data, id }));
+        // mantém o pagamento da conta vinculada em sincronia
+        if (tx.billId) {
+          const payment = s.bills.find((b) => b.id === tx.billId)?.payments[tx.billMonth];
+          if (payment?.transactionId === id) Object.assign(payment, { amount: tx.amount, date: tx.date });
+        }
+        return tx;
+      }),
+
+    /** Remove o lançamento. Se estiver vinculado a uma conta/parcela, desfaz o pagamento. */
+    deleteTransaction: (id) =>
+      commit((s) => {
+        const tx = findOrThrow(s.transactions, id, 'Lançamento');
+        removeTx(s, (t) => t.id === id);
+        if (tx.billId) {
+          const bill = s.bills.find((b) => b.id === tx.billId);
+          if (bill?.payments[tx.billMonth]?.transactionId === id) delete bill.payments[tx.billMonth];
+        }
+        if (tx.installmentId) {
+          const inst = s.installments.find((i) => i.id === tx.installmentId);
+          if (inst && inst.paidInstallments === tx.installmentNumber) inst.paidInstallments -= 1;
+        }
+      }),
+
+    /* ---------- Contas mensais ---------- */
+
+    addBill: (data) =>
+      commit((s) => {
+        const bill = normalizeBill({ ...data, id: uid(), payments: {}, createdAt: new Date().toISOString() });
+        s.bills.push(bill);
+        return bill;
+      }),
+
+    updateBill: (id, data) =>
+      commit((s) => {
+        const bill = findOrThrow(s.bills, id, 'Conta');
+        Object.assign(bill, normalizeBill({ ...bill, ...data, id, payments: bill.payments }));
+        return bill;
+      }),
+
+    /** Exclui a conta. Os lançamentos já feitos continuam no histórico, apenas desvinculados. */
+    deleteBill: (id) =>
+      commit((s) => {
+        s.bills = s.bills.filter((b) => b.id !== id);
+        s.transactions.forEach((t) => {
+          if (t.billId === id) {
+            delete t.billId;
+            delete t.billMonth;
+          }
+        });
+      }),
+
+    payBill: (id, monthKeyValue, { amount, date: payDate, register = true } = {}) =>
+      commit((s) => {
+        const bill = findOrThrow(s.bills, id, 'Conta');
+        const value = Number.isFinite(amount) ? Math.abs(amount) : bill.amount;
+        const when = payDate || todayISO();
+        let transactionId = null;
+        if (register) {
+          transactionId = createTx(s, {
+            type: 'expense',
+            description: bill.name,
+            amount: value,
+            category: bill.category,
+            date: when,
+            billId: bill.id,
+            billMonth: monthKeyValue,
+          }).id;
+        }
+        bill.payments[monthKeyValue] = { amount: value, date: when, transactionId };
+      }),
+
+    unpayBill: (id, monthKeyValue) =>
+      commit((s) => {
+        const bill = findOrThrow(s.bills, id, 'Conta');
+        const payment = bill.payments[monthKeyValue];
+        if (!payment) return;
+        if (payment.transactionId) removeTx(s, (t) => t.id === payment.transactionId);
+        delete bill.payments[monthKeyValue];
+      }),
+
+    /* ---------- Parcelamentos ---------- */
+
+    addInstallment: (data) =>
+      commit((s) => {
+        const inst = normalizeInstallment({ ...data, id: uid(), createdAt: new Date().toISOString() });
+        s.installments.push(inst);
+        return inst;
+      }),
+
+    updateInstallment: (id, data) =>
+      commit((s) => {
+        const inst = findOrThrow(s.installments, id, 'Parcelamento');
+        Object.assign(inst, normalizeInstallment({ ...inst, ...data, id }));
+        return inst;
+      }),
+
+    deleteInstallment: (id) =>
+      commit((s) => {
+        s.installments = s.installments.filter((i) => i.id !== id);
+        s.transactions.forEach((t) => {
+          if (t.installmentId === id) {
+            delete t.installmentId;
+            delete t.installmentNumber;
+          }
+        });
+      }),
+
+    /** Paga a próxima parcela em aberto. */
+    payInstallment: (id, { date: payDate, register = true } = {}) =>
+      commit((s) => {
+        const inst = findOrThrow(s.installments, id, 'Parcelamento');
+        if (inst.paidInstallments >= inst.totalInstallments) return;
+        const number = inst.paidInstallments + 1;
+        if (register) {
+          createTx(s, {
+            type: 'expense',
+            description: `${inst.description} (${number}/${inst.totalInstallments})`,
+            amount: inst.installmentAmount,
+            category: inst.category,
+            date: payDate || todayISO(),
+            installmentId: inst.id,
+            installmentNumber: number,
+          });
+        }
+        inst.paidInstallments = number;
+      }),
+
+    /** Desfaz o pagamento da última parcela paga. */
+    undoInstallment: (id) =>
+      commit((s) => {
+        const inst = findOrThrow(s.installments, id, 'Parcelamento');
+        if (inst.paidInstallments <= 0) return;
+        const number = inst.paidInstallments;
+        removeTx(s, (t) => t.installmentId === id && t.installmentNumber === number);
+        inst.paidInstallments = number - 1;
+      }),
+
+    /* ---------- Configurações e dados ---------- */
+
+    updateSettings: (patch) => commit((s) => Object.assign(s.settings, patch)),
+
+    /** Substitui todos os dados (importação de backup). Mantém as preferências atuais se o backup não tiver. */
+    replaceAll: (data) =>
+      commit((s) => {
+        const next = normalizeState(data);
+        if (!data?.settings) next.settings = { ...s.settings };
+        Object.assign(s, next);
+      }),
+
+    reset: () =>
+      commit((s) => {
+        const { settings } = s;
+        Object.assign(s, createEmptyState(), { settings: { ...settings } });
+      }),
+
+    exportJSON: () => JSON.stringify({ app: 'zera', exportedAt: new Date().toISOString(), ...state }, null, 2),
+  };
+}
