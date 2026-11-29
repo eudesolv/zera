@@ -1,7 +1,7 @@
 /**
  * Janelas modais baseadas no elemento nativo <dialog>.
  */
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, maskMoneyInput } from '../utils.js';
 import { icon } from './icons.js';
 
 /**
@@ -53,6 +53,19 @@ export function openModal({ title, subtitle = '', body, submitLabel = 'Salvar', 
     e.preventDefault();
     close();
   });
+
+  // Formata automaticamente campos monetários (pontos de milhar e vírgula de centavos) antes dos listeners do form
+  form.addEventListener('input', (e) => {
+    const target = e.target;
+    if (target.matches?.('[data-money-mask]')) {
+      const formatted = maskMoneyInput(target.value);
+      if (target.value !== formatted) {
+        target.value = formatted;
+        const end = formatted.length;
+        try { target.setSelectionRange(end, end); } catch { /* ignora */ }
+      }
+    }
+  }, true);
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();

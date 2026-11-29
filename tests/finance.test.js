@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { toCents, formatMoney, addMonths, monthDiff, dueDateFor } from '../src/js/utils.js';
+import { toCents, formatMoney, maskMoneyInput, centsToInput, addMonths, monthDiff, dueDateFor } from '../src/js/utils.js';
 import { createStore, storageKeyForUser } from '../src/js/store.js';
 import { createAuth, DEFAULT_ADMIN_USER, DEFAULT_ADMIN_PASS } from '../src/js/services/auth.js';
 import {
@@ -23,11 +23,19 @@ function memoryStorage() {
   };
 }
 
-test('conversão de moeda para centavos', () => {
+test('conversão de moeda para centavos e máscara automática de milhares', () => {
   assert.equal(toCents('1.234,56'), 123456);
   assert.equal(toCents('19,90'), 1990);
   assert.equal(toCents('100.50'), 10050);
+  assert.equal(toCents('1.500'), 150000);
   assert.match(formatMoney(123456), /1\.234,56/);
+
+  // máscara automática enquanto digita (dezenas, centenas, milhares, milhões)
+  assert.equal(maskMoneyInput('1'), '0,01');
+  assert.equal(maskMoneyInput('1250'), '12,50');
+  assert.equal(maskMoneyInput('150000'), '1.500,00');
+  assert.equal(maskMoneyInput('123456789'), '1.234.567,89');
+  assert.equal(centsToInput(150000), '1.500,00');
 });
 
 test('operações de meses e vencimentos em meses curtos', () => {

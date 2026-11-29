@@ -30,21 +30,46 @@ export const formatMoney = (cents = 0) => currency.format((cents || 0) / 100);
 /** Formato curto para eixos de gráfico: 250000 -> "R$ 2,5 mil" */
 export const formatMoneyCompact = (cents = 0) => compactCurrency.format((cents || 0) / 100);
 
+const inputNumber = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 /**
  * Converte o texto digitado pelo usuário em centavos.
- * Aceita "1234.56", "1234,56" e "1.234,56". Retorna NaN se inválido.
+ * Aceita "1.234,56", "1234,56", "1.234" (milhar pt-BR) e "1234.56". Retorna NaN se inválido.
  */
 export function toCents(value) {
   if (typeof value === 'number') return Math.round(value * 100);
   const raw = String(value ?? '').trim().replace(/\s|R\$/g, '');
   if (!raw) return NaN;
-  const normalized = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
+  let normalized;
+  if (raw.includes(',')) {
+    normalized = raw.replace(/\./g, '').replace(',', '.');
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(raw)) {
+    normalized = raw.replace(/\./g, '');
+  } else {
+    normalized = raw;
+  }
   const n = Number(normalized);
   return Number.isFinite(n) ? Math.round(n * 100) : NaN;
 }
 
-/** Centavos -> valor para preencher um <input> ("1234.56"). */
-export const centsToInput = (cents) => (cents ? (cents / 100).toFixed(2) : '');
+/** Centavos -> valor formatado pt-BR para preencher um <input> ("1.234,56"). */
+export const centsToInput = (cents) => (cents ? inputNumber.format(cents / 100) : '');
+
+/**
+ * Máscara automática estilo calculadora bancária / PIX em tempo real:
+ * extrai apenas os dígitos digitados e formata com "." de milhar e "," de centavos.
+ * Ex.: "1" -> "0,01" | "150000" -> "1.500,00" | "" -> "".
+ */
+export function maskMoneyInput(raw) {
+  const digits = String(raw ?? '').replace(/\D/g, '');
+  if (!digits) return '';
+  const cents = Number(digits.slice(0, 13));
+  if (!Number.isFinite(cents) || cents === 0) return '';
+  return inputNumber.format(cents / 100);
+}
 
 /* ---------- Datas (sempre no fuso local) ---------- */
 

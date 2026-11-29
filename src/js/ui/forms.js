@@ -38,7 +38,7 @@ export function field({ label, name, type = 'text', value = '', options = [], hi
           <span class="check__label">${escapeHtml(label)}${hint ? `<small>${escapeHtml(hint)}</small>` : ''}</span>
         </label>`;
     case 'money':
-      control = `<div class="input-money"><span>R$</span><input id="${id}" name="${name}" class="input" type="text" inputmode="decimal" placeholder="0,00" value="${v}" autocomplete="off" ${attrs}></div>`;
+      control = `<div class="input-money"><span>R$</span><input id="${id}" name="${name}" class="input" type="text" inputmode="numeric" data-money-mask placeholder="0,00" value="${v}" autocomplete="off" ${attrs}></div>`;
       break;
     default:
       control = `<input id="${id}" name="${name}" class="input" type="${type}" value="${v}" autocomplete="off" ${attrs}>`;
