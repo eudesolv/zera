@@ -2,10 +2,11 @@
  * Helpers para montar campos de formulário em HTML.
  */
 import { escapeHtml, maskMoneyInput } from '../utils.js';
+import { icon } from './icons.js';
 
 let seq = 0;
 
-// Delegação global no documento garante que todo input monetário (em modal ou tela) receba os pontos "." em tempo real
+// Delegação global no documento garante que todo input monetário receba os pontos "." e todo campo de senha tenha botão de mostrar/ocultar
 if (typeof document !== 'undefined' && !globalThis.__zeraMoneyMaskBound) {
   globalThis.__zeraMoneyMaskBound = true;
   const applyMask = (e) => {
@@ -20,6 +21,20 @@ if (typeof document !== 'undefined' && !globalThis.__zeraMoneyMaskBound) {
   };
   document.addEventListener('input', applyMask, true);
   document.addEventListener('keyup', applyMask, true);
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('[data-toggle-password]');
+    if (!btn) return;
+    const wrap = btn.closest('.input-password');
+    const input = wrap?.querySelector('input');
+    if (!input) return;
+    const showing = input.type === 'text';
+    input.type = showing ? 'password' : 'text';
+    btn.innerHTML = icon(showing ? 'eye' : 'eyeOff');
+    btn.title = showing ? 'Mostrar senha' : 'Ocultar senha';
+    btn.setAttribute('aria-label', btn.title);
+    input.focus();
+  });
 }
 
 /**
@@ -56,6 +71,9 @@ export function field({ label, name, type = 'text', value = '', options = [], hi
         </label>`;
     case 'money':
       control = `<div class="input-money"><span>R$</span><input id="${id}" name="${name}" class="input" type="text" inputmode="decimal" data-money-mask placeholder="0,00" value="${v}" autocomplete="off" ${attrs}></div>`;
+      break;
+    case 'password':
+      control = `<div class="input-password"><input id="${id}" name="${name}" class="input" type="password" value="${v}" autocomplete="off" ${attrs}><button type="button" class="input-password__btn" data-toggle-password aria-label="Mostrar senha" title="Mostrar senha">${icon('eye')}</button></div>`;
       break;
     default:
       control = `<input id="${id}" name="${name}" class="input" type="${type}" value="${v}" autocomplete="off" ${attrs}>`;

@@ -1,7 +1,7 @@
 /**
  * Tela de Login e Criação de Conta + Painel Administrativo de Contas.
  */
-import { DEFAULT_ADMIN_PASS, DEFAULT_ADMIN_USER } from '../services/auth.js';
+import { DEFAULT_ADMIN_PASS } from '../services/auth.js';
 import { storageKeyForUser } from '../store.js';
 import { button, emptyState, money, pageHeader, statCard } from '../ui/components.js';
 import { field } from '../ui/forms.js';
@@ -70,11 +70,6 @@ export function renderAuthScreen(auth, onAuthenticated) {
             <span>${authMode === 'register' ? 'Criar conta e entrar' : 'Entrar na minha conta'}</span>
           </button>
         </form>
-
-        <details class="auth-admin-tip">
-          <summary>${icon('shield')} Acesso de Administrador</summary>
-          <p>Para gerenciar todos os logins cadastrados, entre com o usuário <code>${DEFAULT_ADMIN_USER}</code> (senha inicial padrão: <code>${DEFAULT_ADMIN_PASS}</code> — recomenda-se alterá-la em Configurações).</p>
-        </details>
       </div>
     </div>`;
 }
