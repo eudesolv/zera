@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { toCents, formatMoney, maskMoneyInput, centsToInput, addMonths, monthDiff, dueDateFor } from '../src/js/utils.js';
 import { createStore, storageKeyForUser } from '../src/js/store.js';
-import { createAuth, DEFAULT_ADMIN_USER, DEFAULT_ADMIN_PASS } from '../src/js/services/auth.js';
+import { createAuth, DEFAULT_ADMIN_USER } from '../src/js/services/auth.js';
 import {
   monthSummary,
   billsForMonth,
@@ -137,7 +137,8 @@ test('horizonte até onde acabam as contas (parcelas + contas com fim)', () => {
 
 test('autenticação multi-contas, sessão persistente e acesso de admin', async () => {
   const storage = memoryStorage();
-  const auth = createAuth(storage);
+  const testAdminPass = 'senha-exclusiva-de-teste';
+  const auth = createAuth(storage, { localAdminPassword: testAdminPass });
   await auth.init();
 
   // Criação da conta Ana já deixa a sessão salva
@@ -146,7 +147,7 @@ test('autenticação multi-contas, sessão persistente e acesso de admin', async
   assert.equal(auth.getContext().viewingUser.username, 'ana');
 
   // Reabrir o app (nova instância lendo o mesmo storage) mantém Ana logada automaticamente
-  const reloadedAuth = createAuth(storage);
+  const reloadedAuth = createAuth(storage, { localAdminPassword: testAdminPass });
   await reloadedAuth.init();
   assert.equal(reloadedAuth.getContext().authenticated, true);
   assert.equal(reloadedAuth.getContext().user.id, ana.id);
@@ -165,7 +166,7 @@ test('autenticação multi-contas, sessão persistente e acesso de admin', async
   await assert.rejects(() => reloadedAuth.login({ username: 'ana', password: 'errada' }));
 
   // Admin consegue entrar e acessar todas as contas
-  await reloadedAuth.login({ username: DEFAULT_ADMIN_USER, password: DEFAULT_ADMIN_PASS });
+  await reloadedAuth.login({ username: DEFAULT_ADMIN_USER, password: testAdminPass });
   assert.equal(reloadedAuth.getContext().isAdmin, true);
   assert.equal(reloadedAuth.listUsers().length, 3); // admin + ana + bruno
 

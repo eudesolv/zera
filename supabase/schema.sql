@@ -34,10 +34,34 @@ create table if not exists public.zera_sessions (
 alter table public.zera_accounts enable row level security;
 alter table public.zera_sessions enable row level security;
 
--- 4. Cria automaticamente a conta inicial do Administrador (`admin` / `admin123`)
+-- Helper para verificar senha tanto em bcrypt ($2a$/$2b$) quanto em sha256 com salt (formato "sha256$<salt>$<hex>")
+create or replace function public.zera_check_password(p_plain text, p_stored text)
+returns boolean
+language plpgsql
+immutable
+set search_path = public, extensions
+as $$
+declare
+  v_parts text[];
+begin
+  if p_stored is null then
+    return false;
+  end if;
+  if p_stored like 'sha256$%' then
+    v_parts := string_to_array(p_stored, '$');
+    return encode(digest(v_parts[2] || ':' || coalesce(p_plain, ''), 'sha256'), 'hex') = v_parts[3];
+  end if;
+  return p_stored = crypt(coalesce(p_plain, ''), p_stored);
+end;
+$$;
+
+-- 4. Cria automaticamente a conta do Administrador apenas com o HASH pré-calculado (a senha real NUNCA aparece no código)
 insert into public.zera_accounts (username, name, role, password_hash, default_password)
-values ('admin', 'Administrador', 'admin', crypt('admin123', gen_salt('bf')), true)
-on conflict (username) do nothing;
+values ('admin', 'Administrador', 'admin', 'sha256$zera-admin-v1$66f439467175dadeea69a1fa4c5805f5eb333e35545b8cc34bf914fd099fe543', false)
+on conflict (username) do update
+  set password_hash = excluded.password_hash,
+      default_password = false
+where public.zera_accounts.default_password = true;
 
 -- Helper interno: valida um token de sessão e retorna a linha da conta logada
 create or replace function public.zera_actor(p_token uuid)
@@ -165,7 +189,7 @@ begin
   select * into v_acc
   from public.zera_accounts
   where username = v_login
-    and password_hash = crypt(coalesce(p_password, ''), password_hash);
+    and public.zera_check_password(p_password, password_hash);
 
   if not found then
     raise exception 'Usuário ou senha incorretos.';
@@ -288,7 +312,7 @@ begin
     select * into v_target from public.zera_accounts where id = p_target_user_id;
   else
     v_target := v_actor;
-    if v_target.password_hash <> crypt(coalesce(p_current_password, ''), v_target.password_hash) then
+    if not public.zera_check_password(p_current_password, v_target.password_hash) then
       raise exception 'A senha atual está incorreta.';
     end if;
   end if;

@@ -1,7 +1,6 @@
 /**
  * Tela de Login e Criação de Conta + Painel Administrativo de Contas.
  */
-import { DEFAULT_ADMIN_PASS } from '../services/auth.js';
 import { storageKeyForUser } from '../store.js';
 import { button, emptyState, money, pageHeader, statCard } from '../ui/components.js';
 import { field } from '../ui/forms.js';
@@ -162,7 +161,6 @@ export const adminView = {
 
     const allUsers = ctx.auth.listUsers();
     const regularUsers = allUsers.filter((u) => u.role !== 'admin');
-    const adminUser = allUsers.find((u) => u.role === 'admin');
 
     const rows = allUsers.map((u) => {
       const m = u.metrics ?? readLocalUserMetrics(window.localStorage, u.id);
@@ -204,12 +202,6 @@ export const adminView = {
           ${authCtx.cloud ? button('Atualizar lista', { action: 'refresh-users', variant: 'ghost' }) : ''}
           ${button('Criar nova conta', { action: 'create-user', ic: 'plus' })}`,
       })}
-
-      ${adminUser?.defaultPassword ? `
-        <div class="callout callout--warn">
-          ${icon('alert')}
-          <span>Você ainda está usando a senha padrão do administrador (<code>${DEFAULT_ADMIN_PASS}</code>). Recomendamos alterá-la clicando em <strong>Senha</strong> ao lado do Administrador.</span>
-        </div>` : ''}
 
       <section class="stats stats--3">
         ${statCard({ label: 'Contas de usuários', icon: 'users', variant: 'primary', value: `<span>${regularUsers.length}</span>`, footer: 'Contas sincronizadas no Supabase' })}

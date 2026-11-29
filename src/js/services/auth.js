@@ -17,7 +17,9 @@ import { uid } from '../utils.js';
 export const USERS_KEY = 'zera:users';
 export const SESSION_KEY = 'zera:session';
 export const DEFAULT_ADMIN_USER = 'admin';
-export const DEFAULT_ADMIN_PASS = 'admin123';
+// Hash SHA-256 pré-computado (a senha em texto plano não existe no código-fonte)
+const LOCAL_ADMIN_SALT = 'zera-admin-v1';
+const LOCAL_ADMIN_HASH = '66f439467175dadeea69a1fa4c5805f5eb333e35545b8cc34bf914fd099fe543';
 
 /* ------------------------------------------------------------------ */
 /* Hash de senha (usado no modo local / testes)                        */
@@ -51,9 +53,9 @@ const cleanUsername = (u) => String(u ?? '').trim().toLowerCase();
 
 /**
  * @param {Storage | null} storage
- * @param {{ cloud?: boolean }} [options]
+ * @param {{ cloud?: boolean, localAdminPassword?: string }} [options]
  */
-export function createAuth(storage = null, { cloud = false } = {}) {
+export function createAuth(storage = null, { cloud = false, localAdminPassword = null } = {}) {
   const useCloud = Boolean(cloud && isCloudConfigured());
   const listeners = new Set();
 
@@ -123,19 +125,27 @@ export function createAuth(storage = null, { cloud = false } = {}) {
   async function ensureLocalAdmin() {
     let admin = users.find((u) => u.role === 'admin' || u.username === DEFAULT_ADMIN_USER);
     if (!admin) {
-      const { salt, hash } = await hashPassword(DEFAULT_ADMIN_PASS);
+      const creds = localAdminPassword
+        ? await hashPassword(localAdminPassword)
+        : { salt: LOCAL_ADMIN_SALT, hash: LOCAL_ADMIN_HASH };
       admin = {
         id: 'admin',
         username: DEFAULT_ADMIN_USER,
         name: 'Administrador',
         role: 'admin',
-        salt,
-        hash,
-        defaultPassword: true,
+        salt: creds.salt,
+        hash: creds.hash,
+        defaultPassword: false,
         createdAt: new Date().toISOString(),
         lastLoginAt: null,
       };
       users.unshift(admin);
+      saveUsers();
+    } else if (admin.defaultPassword && !localAdminPassword) {
+      // Atualiza automaticamente qualquer hash antigo salvo localmente
+      admin.salt = LOCAL_ADMIN_SALT;
+      admin.hash = LOCAL_ADMIN_HASH;
+      admin.defaultPassword = false;
       saveUsers();
     }
     return admin;
