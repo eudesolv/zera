@@ -292,6 +292,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('hashchange', () => {
   render();
   window.scrollTo({ top: 0 });
+  document.querySelector('.main')?.scrollTo({ top: 0 });
 });
 
 store.subscribe((_state, meta) => {
