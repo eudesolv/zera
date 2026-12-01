@@ -6,7 +6,7 @@ import { cardOptions } from '../config/cards.js';
 import { categoryOptions } from '../config/categories.js';
 import { installmentInfo } from '../services/finance.js';
 import {
-  addMonths, centsToInput, escapeHtml, formatDate, formatMoney, monthDiff, monthKey, monthShort, toCents, todayISO,
+  addMonths, centsToInput, escapeHtml, formatDate, formatMoney, monthDiff, monthKey, monthShort, parseISODate, toCents, todayISO, toISODate,
 } from '../utils.js';
 import { confirmDialog, openModal } from './modal.js';
 import { field, row, segmented } from './forms.js';
@@ -45,20 +45,45 @@ const fillSelect = (select, options, selected) => {
 /* Lançamentos                                                         */
 /* ------------------------------------------------------------------ */
 
-export function openTransactionForm(store, { tx = null, type = 'expense', date = todayISO() } = {}) {
-  const current = tx ?? { type, description: '', amount: 0, category: '', paymentMethod: 'cash', date, notes: '' };
+const tomorrowISO = (today = todayISO()) => {
+  const d = parseISODate(today);
+  d.setDate(d.getDate() + 1);
+  return toISODate(d);
+};
+
+export function openTransactionForm(store, { tx = null, type = 'expense', scheduled = false, date = todayISO() } = {}) {
+  const today = todayISO();
+  const initialScheduled = tx ? Boolean(tx.scheduled && tx.date > today) : Boolean(type === 'income' && scheduled);
+  const initialDate = !tx && initialScheduled && date <= today ? tomorrowISO(today) : date;
+  const current = tx ?? { type, description: '', amount: 0, category: '', paymentMethod: 'cash', scheduled: initialScheduled, date: initialDate, notes: '' };
   const linked = tx?.billId ? 'uma conta mensal' : tx?.installmentId ? 'um parcelamento' : '';
+  const initialIncomeMode = current.type === 'income' && (current.scheduled || current.date > today) ? 'future' : 'now';
 
   openModal({
-    title: tx ? 'Editar lançamento' : 'Novo lançamento',
+    title: tx ? 'Editar lançamento' : (initialScheduled ? 'Novo lançamento futuro' : 'Novo lançamento'),
     submitLabel: tx ? 'Salvar alterações' : 'Adicionar',
     body: `
       ${segmented({ name: 'type', value: current.type, options: TYPE_OPTIONS, className: 'segmented--type' })}
       ${linked ? `<p class="callout">${icon('info')} Este lançamento está vinculado a ${linked}.</p>` : ''}
-      ${field({ label: 'Descrição', name: 'description', value: current.description, attrs: 'autofocus maxlength="80" placeholder="Ex.: Supermercado"' })}
+      <div data-income-mode-wrap ${current.type !== 'income' ? 'hidden' : ''}>
+        ${segmented({
+          name: 'incomeMode',
+          value: initialIncomeMode,
+          options: [
+            { value: 'now', label: 'Entrada imediata', icon: icon('check') },
+            { value: 'future', label: 'Lançamento futuro', icon: icon('clock') },
+          ],
+          className: 'segmented--sm',
+        })}
+        <p class="callout" data-future-hint ${initialIncomeMode !== 'future' ? 'hidden' : ''} style="margin-top:10px">
+          ${icon('clock')}
+          <span>Já valida o valor no seu <strong>Total em conta</strong> agora, mas a entrada só constará no dia selecionado.</span>
+        </p>
+      </div>
+      ${field({ label: 'Descrição', name: 'description', value: current.description, attrs: 'autofocus maxlength="80" placeholder="Ex.: Salário, Freelance, Supermercado"' })}
       ${row(
         field({ label: 'Valor', name: 'amount', type: 'money', value: centsToInput(current.amount) }),
-        field({ label: 'Data', name: 'date', type: 'date', value: current.date }),
+        field({ label: initialIncomeMode === 'future' ? 'Dia da entrada' : 'Data', name: 'date', type: 'date', value: current.date }),
       )}
       <div data-payment-wrap ${current.type !== 'expense' || tx?.installmentId ? 'hidden' : ''}>
         ${row(
@@ -83,6 +108,18 @@ export function openTransactionForm(store, { tx = null, type = 'expense', date =
     onOpen(form) {
       const payWrap = form.querySelector('[data-payment-wrap]');
       const incCatWrap = form.querySelector('[data-income-cat-wrap]');
+      const incModeWrap = form.querySelector('[data-income-mode-wrap]');
+      const futureHint = form.querySelector('[data-future-hint]');
+      const dateLabel = form.querySelector(`label[for="${form.elements.date.id}"]`);
+
+      const syncModeUI = () => {
+        const isInc = form.elements.type.value === 'income';
+        const isFuture = isInc && form.elements.incomeMode.value === 'future';
+        incModeWrap.hidden = !isInc;
+        futureHint.hidden = !isFuture;
+        dateLabel.textContent = isFuture ? 'Dia da entrada' : 'Data';
+      };
+
       form.addEventListener('change', (e) => {
         if (e.target.name === 'type') {
           const nextType = e.target.value;
@@ -92,18 +129,37 @@ export function openTransactionForm(store, { tx = null, type = 'expense', date =
           const showPay = nextType === 'expense' && !tx?.installmentId;
           payWrap.hidden = !showPay;
           incCatWrap.hidden = showPay;
+          syncModeUI();
+        } else if (e.target.name === 'incomeMode') {
+          if (e.target.value === 'future' && form.elements.date.value <= today) {
+            form.elements.date.value = tomorrowISO(today);
+          } else if (e.target.value === 'now' && form.elements.date.value > today) {
+            form.elements.date.value = today;
+          }
+          syncModeUI();
+        } else if (e.target.name === 'date' && form.elements.type.value === 'income') {
+          const wantFuture = form.elements.date.value > today ? 'future' : 'now';
+          form.elements.incomeMode.value = wantFuture;
+          syncModeUI();
         }
       });
     },
     onSubmit(data) {
       const isExpenseWithMethod = data.type === 'expense' && !tx?.installmentId;
+      const chosenDate = requireText(data.date, 'a data');
+      const isFutureIncome = data.type === 'income' && (data.incomeMode === 'future' || chosenDate > today);
+      if (data.type === 'income' && data.incomeMode === 'future' && chosenDate <= today) {
+        throw new Error('Escolha um dia futuro para agendar o lançamento futuro.');
+      }
+
       const payload = {
         type: data.type,
         description: requireText(data.description, 'uma descrição'),
         amount: requireMoney(data.amount),
-        date: requireText(data.date, 'a data'),
+        date: chosenDate,
         category: isExpenseWithMethod ? data.category : data.categoryAlt,
         paymentMethod: isExpenseWithMethod ? data.paymentMethod : (tx?.paymentMethod || 'cash'),
+        scheduled: isFutureIncome,
         notes: data.notes,
       };
       if (tx) {
@@ -111,7 +167,11 @@ export function openTransactionForm(store, { tx = null, type = 'expense', date =
         toast('Lançamento atualizado.');
       } else {
         store.addTransaction(payload);
-        toast(payload.type === 'income' ? 'Entrada adicionada.' : 'Saída adicionada.');
+        if (isFutureIncome) {
+          toast(`Lançamento futuro agendado para ${formatDate(chosenDate)}!`);
+        } else {
+          toast(payload.type === 'income' ? 'Entrada adicionada.' : 'Saída adicionada.');
+        }
       }
     },
   });

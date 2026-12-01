@@ -3,7 +3,8 @@
  */
 import {
   balanceUntil, billsForMonth, billsSummary, cardExpensesByCategory, cashExpensesByCategory,
-  installmentsSummary, monthlySeries, monthSummary, obligationsTimeline, piggySummary, sortTransactions, totalAccountMoney, upcomingDues,
+  installmentsSummary, isPendingFutureIncome, monthlySeries, monthSummary, obligationsTimeline,
+  pendingFutureIncomeTotal, piggySummary, sortTransactions, totalAccountMoney, upcomingDues,
 } from '../services/finance.js';
 import { areaRunwayChart, barChart, donutChart } from '../ui/charts.js';
 import {
@@ -35,7 +36,7 @@ function renderUpcoming(ctx) {
 }
 
 function renderRecent(ctx) {
-  const items = sortTransactions(ctx.state.transactions).slice(0, 6);
+  const items = sortTransactions(ctx.state.transactions.filter((t) => !isPendingFutureIncome(t, ctx.today))).slice(0, 6);
   if (!items.length) {
     return emptyState({ icon: 'receipt', title: 'Nenhum lançamento ainda', text: 'Adicione sua primeira entrada ou saída.' });
   }
@@ -78,13 +79,14 @@ export const dashboardView = {
 
   render(ctx) {
     const { state, month, today } = ctx;
-    const summary = monthSummary(state, month);
-    const balance = balanceUntil(state, month);
+    const summary = monthSummary(state, month, today);
+    const balance = balanceUntil(state, month, today);
+    const futureTotal = pendingFutureIncomeTotal(state, { today });
     const piggy = piggySummary(state, month);
-    const totalMoney = totalAccountMoney(state, month);
+    const totalMoney = totalAccountMoney(state, month, today);
     const bills = billsSummary(billsForMonth(state, month, today));
     const inst = installmentsSummary(state, month, today);
-    const series = monthlySeries(state, month, 6);
+    const series = monthlySeries(state, month, 6, today);
     const isEmpty = !state.transactions.length && !state.bills.length && !state.installments.length && !(state.piggy?.entries?.length);
 
     const welcome = isEmpty ? `
@@ -114,7 +116,9 @@ export const dashboardView = {
         ${statCard({
           label: 'Total em conta', icon: 'wallet', variant: totalMoney >= 0 ? 'primary' : 'danger',
           value: money(totalMoney),
-          footer: `<span>Saldo livre: ${money(balance)}</span><span>Cofrinho: ${money(piggy.balanceAtMonth)}</span>`,
+          footer: futureTotal > 0
+            ? `<span>Saldo: ${money(balance)} • Futuros: ${money(futureTotal)}</span><span>Cofrinho: ${money(piggy.balanceAtMonth)}</span>`
+            : `<span>Saldo livre: ${money(balance)}</span><span>Cofrinho: ${money(piggy.balanceAtMonth)}</span>`,
         })}
         ${statCard({
           label: 'Cofrinho (guardado)', icon: 'piggy', variant: 'income',
@@ -126,7 +130,9 @@ export const dashboardView = {
         ${statCard({
           label: 'Entradas do mês', icon: 'arrowUp', variant: 'income',
           value: money(summary.income),
-          footer: `<span>Saldo do mês: ${money(summary.balance, { className: summary.balance < 0 ? 'money--expense' : '' })}</span>`,
+          footer: summary.futureIncome > 0
+            ? `<span>Saldo do mês: ${money(summary.balance, { className: summary.balance < 0 ? 'money--expense' : '' })}</span><span>Agendado: + ${money(summary.futureIncome)}</span>`
+            : `<span>Saldo do mês: ${money(summary.balance, { className: summary.balance < 0 ? 'money--expense' : '' })}</span>`,
         })}
         ${statCard({
           label: 'Saídas (gastos)', icon: 'arrowDown', variant: 'expense',

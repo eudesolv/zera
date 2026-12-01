@@ -55,6 +55,9 @@ export function normalizeTransaction(raw) {
     notes: str(raw.notes),
     createdAt: str(raw.createdAt) || new Date().toISOString(),
   };
+  if (raw.type === 'income' && raw.scheduled) {
+    t.scheduled = true;
+  }
   if (str(raw.billId)) {
     t.billId = raw.billId;
     t.billMonth = month(raw.billMonth, t.date.slice(0, 7));

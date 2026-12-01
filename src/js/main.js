@@ -16,12 +16,12 @@ import {
 } from './utils.js';
 import { adminView, bindAuthScreen, renderAuthScreen } from './views/auth.js?v=3.2';
 import { billsView } from './views/bills.js';
-import { dashboardView } from './views/dashboard.js?v=3.7';
+import { dashboardView } from './views/dashboard.js?v=3.8';
 import { horizonView } from './views/horizon.js';
 import { installmentsView } from './views/installments.js?v=3.5';
 import { piggyView } from './views/piggy.js';
 import { settingsView } from './views/settings.js';
-import { transactionsView } from './views/transactions.js?v=3.6';
+import { transactionsView } from './views/transactions.js?v=3.8';
 
 const ROUTES = {
   '/': dashboardView,

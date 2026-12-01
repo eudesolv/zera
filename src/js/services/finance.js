@@ -32,19 +32,40 @@ export function dueStatus(dueIso, today = todayISO(), soonDays = DUE_SOON_DAYS) 
 
 export const inMonth = (tx, month) => tx.date.slice(0, 7) === month;
 
+/** Retorna true enquanto uma entrada agendada ("Lançamento futuro") ainda não chegou no dia selecionado. */
+export const isPendingFutureIncome = (tx, today = todayISO()) =>
+  tx.type === 'income' && Boolean(tx.scheduled) && tx.date > today;
+
+/** Lista todas as entradas agendadas que ainda aguardam a data selecionada. */
+export function pendingFutureIncomes(state, { month = null, today = todayISO() } = {}) {
+  return [...(state.transactions ?? [])]
+    .filter((t) => isPendingFutureIncome(t, today) && (!month || inMonth(t, month)))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
+}
+
+export const pendingFutureIncomeTotal = (state, opts = {}) =>
+  sum(pendingFutureIncomes(state, opts), (t) => t.amount);
+
 export function sortTransactions(list) {
   return [...list].sort((a, b) =>
     b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
 }
 
-/** Filtra lançamentos por mês, tipo, categoria e texto. */
-export function filterTransactions(list, { month, type = 'all', category = 'all', query = '' } = {}) {
+/** Filtra lançamentos por mês, tipo ('all'|'income'|'expense'|'future'), categoria e texto. */
+export function filterTransactions(list, { month, type = 'all', category = 'all', query = '', today = todayISO() } = {}) {
   const q = query.trim().toLowerCase();
-  return sortTransactions(list.filter((t) =>
-    (!month || inMonth(t, month))
-    && (type === 'all' || t.type === type)
-    && (category === 'all' || t.category === category)
-    && (!q || t.description.toLowerCase().includes(q) || (t.notes ?? '').toLowerCase().includes(q))));
+  return sortTransactions(list.filter((t) => {
+    const pendingFuture = isPendingFutureIncome(t, today);
+    if (type === 'future') {
+      if (!pendingFuture) return false;
+    } else if (pendingFuture) {
+      return false;
+    }
+    return (!month || inMonth(t, month))
+      && (type === 'all' || type === 'future' || t.type === type)
+      && (category === 'all' || t.category === category)
+      && (!q || t.description.toLowerCase().includes(q) || (t.notes ?? '').toLowerCase().includes(q));
+  }));
 }
 
 /** Agrupa lançamentos (já ordenados) por data. */
@@ -67,12 +88,20 @@ export function summarize(list) {
   return { income, expense, balance: income - expense, count: list.length };
 }
 
-export const monthSummary = (state, month) => summarize(state.transactions.filter((t) => inMonth(t, month)));
+export function monthSummary(state, month, today = todayISO()) {
+  const realized = state.transactions.filter((t) => inMonth(t, month) && !isPendingFutureIncome(t, today));
+  return {
+    ...summarize(realized),
+    futureIncome: pendingFutureIncomeTotal(state, { month, today }),
+  };
+}
 
-/** Saldo acumulado de todos os lançamentos até o fim do mês informado. */
-export function balanceUntil(state, month) {
-  return sum(state.transactions.filter((t) => t.date.slice(0, 7) <= month),
-    (t) => (t.type === 'income' ? t.amount : -t.amount));
+/** Saldo disponível realizado de todos os lançamentos até o fim do mês informado (sem entradas futuras pendentes). */
+export function balanceUntil(state, month, today = todayISO()) {
+  return sum(
+    state.transactions.filter((t) => t.date.slice(0, 7) <= month && !isPendingFutureIncome(t, today)),
+    (t) => (t.type === 'income' ? t.amount : -t.amount),
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -121,18 +150,27 @@ export function piggySummary(state, month = null) {
   };
 }
 
-/** Total geral de dinheiro em conta (saldo acumulado dos lançamentos + dinheiro no cofrinho). */
-export function totalAccountMoney(state, month = null) {
-  const checking = month ? balanceUntil(state, month) : sum(state.transactions, (t) => (t.type === 'income' ? t.amount : -t.amount));
+/**
+ * Total geral de dinheiro em conta:
+ * soma o saldo realizado + todas as entradas agendadas ("Lançamentos futuros" já validados no total) + cofrinho.
+ */
+export function totalAccountMoney(state, month = null, today = todayISO()) {
+  const checking = month
+    ? balanceUntil(state, month, today)
+    : sum(
+      state.transactions.filter((t) => !isPendingFutureIncome(t, today)),
+      (t) => (t.type === 'income' ? t.amount : -t.amount),
+    );
+  const futureValidated = pendingFutureIncomeTotal(state, { today });
   const piggy = month ? piggyBalanceUntil(state, month) : piggyBalanceUntil(state);
-  return checking + piggy;
+  return checking + futureValidated + piggy;
 }
 
 /** Totais de entradas/saídas dos últimos `count` meses terminando em `endMonth`. */
-export function monthlySeries(state, endMonth, count = 6) {
+export function monthlySeries(state, endMonth, count = 6, today = todayISO()) {
   return Array.from({ length: count }, (_, i) => {
     const month = addMonths(endMonth, i - count + 1);
-    return { month, ...monthSummary(state, month) };
+    return { month, ...monthSummary(state, month, today) };
   });
 }
 

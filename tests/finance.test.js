@@ -6,6 +6,8 @@ import { createStore, storageKeyForUser } from '../src/js/store.js';
 import { createAuth, DEFAULT_ADMIN_USER } from '../src/js/services/auth.js';
 import {
   monthSummary,
+  filterTransactions,
+  pendingFutureIncomes,
   cashExpensesByCategory,
   cardExpensesByCategory,
   billsForMonth,
@@ -239,6 +241,35 @@ test('gastos por categoria separados entre dinheiro e cartão sem duplicar parce
   assert.equal(cashCats.length, 1);
   assert.equal(cashCats[0].total, 50000);
   assert.equal(cardCats.find((c) => c.id === 'compras').total, 30000);
+});
+
+test('lançamentos futuros já validam no total em conta mas só constam na entrada no dia selecionado', () => {
+  const store = createStore(memoryStorage());
+  // Entrada já realizada no dia 01/12
+  store.addTransaction({ type: 'income', description: 'Salário base', amount: 200000, category: 'salario', date: '2026-12-01' });
+  // Lançamento futuro agendado para 20/12
+  store.addTransaction({ type: 'income', description: 'Bônus agendado', amount: 150000, category: 'freelance', date: '2026-12-20', scheduled: true });
+
+  const state = store.getState();
+
+  // No dia 01/12 (antes da data agendada):
+  // 1) Total em conta JÁ valida os R$ 2.000 + R$ 1.500 = R$ 3.500,00
+  assert.equal(totalAccountMoney(state, '2026-12', '2026-12-01'), 350000);
+  // 2) Entradas realizadas do mês mostram apenas R$ 2.000,00 (e futureIncome = R$ 1.500,00)
+  const before = monthSummary(state, '2026-12', '2026-12-01');
+  assert.equal(before.income, 200000);
+  assert.equal(before.futureIncome, 150000);
+  assert.equal(filterTransactions(state.transactions, { month: '2026-12', today: '2026-12-01' }).length, 1);
+  assert.equal(pendingFutureIncomes(state, { today: '2026-12-01' }).length, 1);
+
+  // Quando chega o dia selecionado pelo usuário (20/12):
+  // 1) A entrada passa a constar automaticamente nas entradas e na lista do dia
+  const onDay = monthSummary(state, '2026-12', '2026-12-20');
+  assert.equal(onDay.income, 350000);
+  assert.equal(onDay.futureIncome, 0);
+  assert.equal(filterTransactions(state.transactions, { month: '2026-12', today: '2026-12-20' }).length, 2);
+  // 2) E o Total em conta permanece R$ 3.500,00 sem duplicar!
+  assert.equal(totalAccountMoney(state, '2026-12', '2026-12-20'), 350000);
 });
 
 test('autenticação multi-contas, sessão persistente e acesso de admin', async () => {
