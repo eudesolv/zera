@@ -114,7 +114,7 @@ export const dashboardView = {
         ${statCard({
           label: 'Total em conta', icon: 'wallet', variant: totalMoney >= 0 ? 'primary' : 'danger',
           value: money(totalMoney),
-          footer: `Saldo livre ${money(balance)} • Cofrinho ${money(piggy.balanceAtMonth)}`,
+          footer: `<span>Saldo livre: ${money(balance)}</span><span>Cofrinho: ${money(piggy.balanceAtMonth)}</span>`,
         })}
         ${statCard({
           label: 'Cofrinho (guardado)', icon: 'piggy', variant: 'income',
@@ -126,7 +126,7 @@ export const dashboardView = {
         ${statCard({
           label: 'Entradas do mês', icon: 'arrowUp', variant: 'income',
           value: money(summary.income),
-          footer: `Saldo do mês: ${money(summary.balance, { className: summary.balance < 0 ? 'money--expense' : '' })}`,
+          footer: `<span>Saldo do mês: ${money(summary.balance, { className: summary.balance < 0 ? 'money--expense' : '' })}</span>`,
         })}
         ${statCard({
           label: 'Saídas (gastos)', icon: 'arrowDown', variant: 'expense',

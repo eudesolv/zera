@@ -14,11 +14,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 
-  <link rel="stylesheet" href="src/css/tokens.css?v=3.6">
-  <link rel="stylesheet" href="src/css/base.css?v=3.6">
-  <link rel="stylesheet" href="src/css/layout.css?v=3.6">
-  <link rel="stylesheet" href="src/css/components.css?v=3.6">
-  <link rel="stylesheet" href="src/css/views.css?v=3.6">
+  <link rel="stylesheet" href="src/css/tokens.css?v=3.7">
+  <link rel="stylesheet" href="src/css/base.css?v=3.7">
+  <link rel="stylesheet" href="src/css/layout.css?v=3.7">
+  <link rel="stylesheet" href="src/css/components.css?v=3.7">
+  <link rel="stylesheet" href="src/css/views.css?v=3.7">
 
   <!-- aplica o tema salvo da conta ativa antes de pintar a tela -->
   <script>
@@ -31,7 +31,7 @@
       if (s?.privacy) document.documentElement.classList.add('privacy');
     } catch (e) { /* ignora */ }
   </script>
-  <script type="module" src="src/js/main.js?v=3.6"></script>
+  <script type="module" src="src/js/main.js?v=3.7"></script>
 </head>
 <body>
   <!-- Tela de Login / Cadastro (exibida quando não há conta logada) -->
@@ -117,7 +117,7 @@
         <div class="topbar__actions">
           <span id="sync-status" class="sync-pill is-ok" title="Sincronizado automaticamente entre computador e celular via Supabase">Nuvem sincronizada</span>
           <button type="button" class="icon-btn" data-action="toggle-privacy" aria-label="Ocultar valores"></button>
-          <button type="button" class="icon-btn" data-action="toggle-theme" aria-label="Alternar tema"></button>
+          <button type="button" class="icon-btn desktop-only" data-action="toggle-theme" aria-label="Alternar tema"></button>
           <a class="icon-btn mobile-only" href="#/admin" data-route="/admin" data-admin-only hidden aria-label="Painel Admin" title="Painel Admin">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
           </a>
@@ -125,7 +125,7 @@
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><path d="M16 11h.01"/></svg>
           </a>
           <a class="icon-btn mobile-only" href="#/config" data-route="/config" aria-label="Configurações" title="Configurações">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M1 12h3M20 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/></svg>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
           </a>
         </div>
       </div>
