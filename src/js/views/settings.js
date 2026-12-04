@@ -62,7 +62,7 @@ export const settingsView = {
         ${authCtx.isAdmin ? settingRow({
           ic: 'shield',
           title: 'Painel do Administrador',
-          text: 'Gerencie todos os logins cadastrados e acesse outras contas.',
+          text: 'Visualize quem possui conta criada e remova contas cadastradas.',
           control: `<a class="btn btn--soft" href="#/admin">${icon('users')}<span>Abrir painel</span></a>`,
         }) : ''}
         ${settingRow({

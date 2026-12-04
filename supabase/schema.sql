@@ -209,7 +209,7 @@ begin
 end;
 $$;
 
--- RPC 3: Retomar sessão salva + buscar dados atualizados da nuvem (próprios ou de usuário inspecionado pelo admin)
+-- RPC 3: Retomar sessão salva + buscar dados atualizados da própria conta na nuvem
 create or replace function public.zera_fetch_session(
   p_token uuid,
   p_viewing_user_id uuid default null
@@ -221,28 +221,18 @@ set search_path = public, extensions
 as $$
 declare
   v_actor public.zera_accounts;
-  v_target public.zera_accounts;
 begin
   v_actor := public.zera_actor(p_token);
 
-  if v_actor.role = 'admin' and p_viewing_user_id is not null and p_viewing_user_id <> v_actor.id then
-    select * into v_target from public.zera_accounts where id = p_viewing_user_id;
-    if not found then
-      v_target := v_actor;
-    end if;
-  else
-    v_target := v_actor;
-  end if;
-
   return jsonb_build_object(
     'user', public.zera_public_user(v_actor),
-    'viewingUser', public.zera_public_user(v_target),
-    'data', v_target.finance_data
+    'viewingUser', public.zera_public_user(v_actor),
+    'data', v_actor.finance_data
   );
 end;
 $$;
 
--- RPC 4: Salvar dados financeiros na nuvem (própria conta ou conta inspecionada pelo admin)
+-- RPC 4: Salvar dados financeiros na nuvem (exclusivamente na própria conta logada)
 create or replace function public.zera_save_data(
   p_token uuid,
   p_data jsonb,
@@ -255,19 +245,17 @@ set search_path = public, extensions
 as $$
 declare
   v_actor public.zera_accounts;
-  v_target_id uuid;
   v_now timestamptz := now();
 begin
   v_actor := public.zera_actor(p_token);
-  v_target_id := case
-    when v_actor.role = 'admin' and p_target_user_id is not null then p_target_user_id
-    else v_actor.id
-  end;
+  if p_target_user_id is not null and p_target_user_id <> v_actor.id then
+    raise exception 'Sem permissão para alterar dados de outra conta.';
+  end if;
 
   update public.zera_accounts
   set finance_data = p_data,
       updated_at = v_now
-  where id = v_target_id;
+  where id = v_actor.id;
 
   return v_now;
 end;
@@ -283,7 +271,7 @@ as $$
   delete from public.zera_sessions where token = p_token;
 $$;
 
--- RPC 6: Alterar senha (própria ou reset pelo Admin)
+-- RPC 6: Alterar a própria senha (exige senha atual; ninguém pode redefinir senha de terceiros)
 create or replace function public.zera_change_password(
   p_token uuid,
   p_current_password text,
@@ -297,38 +285,27 @@ set search_path = public, extensions
 as $$
 declare
   v_actor public.zera_accounts;
-  v_target public.zera_accounts;
 begin
   v_actor := public.zera_actor(p_token);
+  if p_target_user_id is not null and p_target_user_id <> v_actor.id then
+    raise exception 'Sem permissão para alterar a senha de outra conta.';
+  end if;
   if length(coalesce(p_new_password, '')) < 4 then
     raise exception 'A nova senha deve ter pelo menos 4 caracteres.';
   end if;
-
-  if p_target_user_id is not null and p_target_user_id <> v_actor.id then
-    if v_actor.role <> 'admin' then
-      raise exception 'Sem permissão para alterar a senha de outra conta.';
-    end if;
-    select * into v_target from public.zera_accounts where id = p_target_user_id;
-  else
-    v_target := v_actor;
-    if not public.zera_check_password(p_current_password, v_target.password_hash) then
-      raise exception 'A senha atual está incorreta.';
-    end if;
-  end if;
-
-  if v_target.id is null then
-    raise exception 'Conta não encontrada.';
+  if not public.zera_check_password(p_current_password, v_actor.password_hash) then
+    raise exception 'A senha atual está incorreta.';
   end if;
 
   update public.zera_accounts
   set password_hash = crypt(p_new_password, gen_salt('bf')),
       default_password = false,
       updated_at = now()
-  where id = v_target.id;
+  where id = v_actor.id;
 end;
 $$;
 
--- RPC 7: Listar todas as contas com métricas resumidas (exclusivo Admin)
+-- RPC 7: Listar contas cadastradas sem expor saldo ou dados financeiros (exclusivo Admin)
 create or replace function public.zera_admin_list_users(p_token uuid)
 returns jsonb
 language plpgsql
@@ -345,30 +322,7 @@ begin
   end if;
 
   select coalesce(jsonb_agg(
-    public.zera_public_user(a) || jsonb_build_object(
-      'metrics', jsonb_build_object(
-        'txCount', jsonb_array_length(coalesce(a.finance_data->'transactions', '[]'::jsonb)),
-        'billsCount', jsonb_array_length(coalesce(a.finance_data->'bills', '[]'::jsonb)),
-        'instCount', jsonb_array_length(coalesce(a.finance_data->'installments', '[]'::jsonb)),
-        'balance', coalesce((
-          select sum(
-            case when (t->>'type') = 'income'
-                 then coalesce((t->>'amount')::bigint, 0)
-                 else -coalesce((t->>'amount')::bigint, 0)
-            end
-          )
-          from jsonb_array_elements(coalesce(a.finance_data->'transactions', '[]'::jsonb)) as t
-        ), 0) + coalesce((
-          select sum(
-            case when (p->>'type') = 'deposit'
-                 then coalesce((p->>'amount')::bigint, 0)
-                 else -coalesce((p->>'amount')::bigint, 0)
-            end
-          )
-          from jsonb_array_elements(coalesce(a.finance_data->'piggy'->'entries', '[]'::jsonb)) as p
-        ), 0)
-      )
-    )
+    public.zera_public_user(a)
     order by (a.role = 'admin') desc, a.created_at asc
   ), '[]'::jsonb)
   into v_result

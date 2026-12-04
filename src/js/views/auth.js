@@ -1,13 +1,12 @@
 /**
  * Tela de Login e Criação de Conta + Painel Administrativo de Contas.
  */
-import { storageKeyForUser } from '../store.js';
-import { button, emptyState, money, pageHeader, statCard } from '../ui/components.js';
+import { button, emptyState, pageHeader, statCard } from '../ui/components.js';
 import { field } from '../ui/forms.js';
 import { icon } from '../ui/icons.js';
-import { confirmDialog, openModal } from '../ui/modal.js';
+import { confirmDialog } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
-import { escapeHtml, sum } from '../utils.js';
+import { escapeHtml } from '../utils.js';
 
 let authMode = 'login'; // 'login' | 'register'
 let adminLoading = false;
@@ -112,25 +111,6 @@ export function bindAuthScreen(container, auth, rerender) {
 /* Painel Administrativo (#/admin) — exclusivo para o usuário admin   */
 /* ------------------------------------------------------------------ */
 
-function readLocalUserMetrics(storage, userId) {
-  try {
-    const raw = JSON.parse(storage.getItem(storageKeyForUser(userId)) || 'null');
-    if (!raw) return { txCount: 0, billsCount: 0, instCount: 0, balance: 0 };
-    const txs = raw.transactions || [];
-    const piggyEntries = raw.piggy?.entries || [];
-    const txBalance = sum(txs, (t) => (t.type === 'income' ? t.amount : -t.amount));
-    const piggyBalance = sum(piggyEntries, (e) => (e.type === 'deposit' ? e.amount : -e.amount));
-    return {
-      txCount: txs.length,
-      billsCount: (raw.bills || []).length,
-      instCount: (raw.installments || []).length,
-      balance: txBalance + piggyBalance,
-    };
-  } catch {
-    return { txCount: 0, billsCount: 0, instCount: 0, balance: 0 };
-  }
-}
-
 export const adminView = {
   id: 'admin',
   title: 'Administração de contas',
@@ -146,7 +126,7 @@ export const adminView = {
       });
     }
 
-    // Na nuvem, busca a lista completa de contas automaticamente ao abrir o painel
+    // Na nuvem, busca a lista de contas automaticamente ao abrir o painel
     if (authCtx.cloud && !adminFetchedOnce && !adminLoading) {
       adminLoading = true;
       ctx.auth.fetchAllUsers()
@@ -164,63 +144,61 @@ export const adminView = {
     const allUsers = ctx.auth.listUsers();
     const regularUsers = allUsers.filter((u) => u.role !== 'admin');
 
-    const rows = allUsers.map((u) => {
-      const m = u.metrics ?? readLocalUserMetrics(window.localStorage, u.id);
-      const isViewing = authCtx.viewingUser?.id === u.id;
+    const rows = regularUsers.map((u) => {
+      const createdAt = u.createdAt ? new Date(u.createdAt).toLocaleDateString('pt-BR') : '—';
       const lastLogin = u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('pt-BR') : 'Nunca entrou';
       return `
-        <li class="list-item admin-user ${isViewing ? 'is-viewing' : ''}">
-          <span class="cat-icon" style="--cat:${u.role === 'admin' ? '#f59e0b' : '#7c5cff'}">${icon(u.role === 'admin' ? 'shield' : 'user')}</span>
+        <li class="list-item admin-user">
+          <span class="cat-icon" style="--cat:#7c5cff">${icon('user')}</span>
           <div class="list-item__main">
             <strong>
               ${escapeHtml(u.name)}
               <span class="muted">@${escapeHtml(u.username)}</span>
-              ${u.role === 'admin' ? '<span class="pill">Admin</span>' : ''}
-              ${isViewing ? '<span class="badge badge--success">Visualizando agora</span>' : ''}
             </strong>
-            <span class="muted">${m.txCount} lançamentos • ${m.billsCount} contas • ${m.instCount} parcelamentos • Último acesso: ${escapeHtml(lastLogin)}</span>
-          </div>
-          <div class="list-item__end">
-            <span class="small muted">Saldo acumulado</span>
-            ${money(Number(m.balance) || 0, { type: Number(m.balance) >= 0 ? 'income' : 'expense' })}
+            <span class="muted">Conta criada em: ${escapeHtml(createdAt)} • Último acesso: ${escapeHtml(lastLogin)}</span>
           </div>
           <div class="list-item__actions">
-            ${!isViewing
-              ? `<button type="button" class="btn btn--soft btn--sm" data-action="inspect-user" data-id="${u.id}">${icon('eye')}<span>Acessar conta</span></button>`
-              : ''}
-            <button type="button" class="btn btn--ghost btn--sm" data-action="reset-pass" data-id="${u.id}" data-name="${escapeHtml(u.name)}">${icon('key')}<span>Senha</span></button>
-            ${u.role !== 'admin'
-              ? `<button type="button" class="icon-btn icon-btn--danger" data-action="delete-user" data-id="${u.id}" data-name="${escapeHtml(u.name)}" title="Excluir conta">${icon('trash')}</button>`
-              : ''}
+            <button type="button" class="btn btn--soft-expense btn--sm" data-action="delete-user" data-id="${u.id}" data-name="${escapeHtml(u.name)}" title="Apagar conta">
+              ${icon('trash')}<span>Apagar conta</span>
+            </button>
           </div>
         </li>`;
     }).join('');
 
+    let listContent;
+    if (adminLoading && !allUsers.length) {
+      listContent = '<p class="muted" style="padding:18px 4px">Carregando contas cadastradas...</p>';
+    } else if (!regularUsers.length) {
+      listContent = emptyState({
+        icon: 'users',
+        title: 'Nenhuma conta criada ainda',
+        text: 'Quando usuários criarem suas contas, elas aparecerão listadas aqui.',
+      });
+    } else {
+      listContent = `<ul class="list list--card">${rows}</ul>`;
+    }
+
     return `
       ${pageHeader({
         title: 'Painel do Administrador',
-        subtitle: 'Gerencie todos os logins cadastrados na nuvem, redefina senhas ou acesse os dados de qualquer conta',
-        actions: `
-          ${authCtx.cloud ? button('Atualizar lista', { action: 'refresh-users', variant: 'ghost' }) : ''}
-          ${button('Criar nova conta', { action: 'create-user', ic: 'plus' })}`,
+        subtitle: 'Veja quem possui conta criada e apague contas cadastradas quando necessário',
+        actions: authCtx.cloud ? button('Atualizar lista', { action: 'refresh-users', variant: 'ghost' }) : '',
       })}
 
       <section class="stats stats--3">
-        ${statCard({ label: 'Contas de usuários', icon: 'users', variant: 'primary', value: `<span>${regularUsers.length}</span>`, footer: 'Contas sincronizadas no Supabase' })}
-        ${statCard({ label: 'Conta em visualização', icon: 'eye', variant: 'violet', value: `<span>@${escapeHtml(authCtx.viewingUser?.username ?? '')}</span>`, footer: escapeHtml(authCtx.viewingUser?.name ?? '') })}
-        ${statCard({ label: 'Perfil atual', icon: 'shield', variant: 'warning', value: '<span>Admin</span>', footer: 'Acesso total a todos os logins' })}
+        ${statCard({ label: 'Contas criadas', icon: 'users', variant: 'primary', value: `<span>${regularUsers.length}</span>`, footer: 'Usuários com conta cadastrada' })}
+        ${statCard({ label: 'Perfil atual', icon: 'shield', variant: 'warning', value: `<span>@${escapeHtml(authCtx.user?.username ?? 'admin')}</span>`, footer: 'Apenas listagem e exclusão de contas' })}
+        ${statCard({ label: 'Segurança e privacidade', icon: 'lock', variant: 'income', value: '<span>Ativa</span>', footer: 'Saldos e acesso às contas bloqueados' })}
       </section>
 
       <article class="card">
         <header class="card__header">
           <div>
-            <h2 class="card__title">Todos os logins cadastrados</h2>
-            <p class="card__subtitle">Clique em "Acessar conta" para visualizar e editar as finanças daquele usuário em qualquer dispositivo</p>
+            <h2 class="card__title">Contas de usuários criadas</h2>
+            <p class="card__subtitle">Por questão de segurança, saldos e dados das contas pessoais são privados e inacessíveis pelo administrador</p>
           </div>
         </header>
-        ${adminLoading && !allUsers.length
-          ? '<p class="muted" style="padding:18px 4px">Carregando contas da nuvem...</p>'
-          : `<ul class="list list--card">${rows}</ul>`}
+        ${listContent}
       </article>`;
   },
 
@@ -234,87 +212,16 @@ export const adminView = {
         toast(err.message, { type: 'error' });
       }
     },
-    'inspect-user': async (el, ctx) => {
-      try {
-        await ctx.auth.switchViewingUser(el.dataset.id);
-        const target = ctx.auth.getContext().viewingUser;
-        toast(`Agora visualizando a conta de ${target.name} (@${target.username}).`);
-        window.location.hash = '#/';
-      } catch (err) {
-        toast(err.message, { type: 'error' });
-      }
-    },
-    'reset-pass': (el, ctx) => {
-      const targetId = el.dataset.id;
-      const targetName = el.dataset.name;
-      const isSelf = targetId === ctx.auth.getContext().user.id;
-      openModal({
-        title: `Alterar senha — ${targetName}`,
-        subtitle: isSelf ? 'Defina a nova senha de administrador.' : 'Como administrador, você pode definir uma nova senha diretamente.',
-        submitLabel: 'Salvar nova senha',
-        body: `
-          ${isSelf ? field({ label: 'Senha atual', name: 'currentPassword', type: 'password', attrs: 'autofocus' }) : ''}
-          ${field({ label: 'Nova senha', name: 'newPassword', type: 'password', attrs: `${!isSelf ? 'autofocus' : ''} placeholder="Mínimo 4 caracteres"` })}
-        `,
-        onSubmit: async (data, form) => {
-          try {
-            await ctx.auth.changePassword({
-              targetUserId: targetId,
-              currentPassword: data.currentPassword,
-              newPassword: data.newPassword,
-            });
-            toast(`Senha de ${targetName} atualizada.`);
-            form.closest('dialog')?.close();
-            ctx.rerender();
-          } catch (err) {
-            const errEl = form.querySelector('.form-error');
-            if (errEl) {
-              errEl.textContent = err.message;
-              errEl.hidden = false;
-            }
-          }
-          return false;
-        },
-      });
-    },
-    'create-user': (el, ctx) => {
-      openModal({
-        title: 'Nova conta de usuário',
-        subtitle: 'Crie um login separado para outra pessoa.',
-        submitLabel: 'Criar conta',
-        body: `
-          ${field({ label: 'Nome', name: 'name', attrs: 'autofocus maxlength="50" placeholder="Ex.: Maria"' })}
-          ${field({ label: 'Login (usuário)', name: 'username', attrs: 'maxlength="24" placeholder="Ex.: maria"' })}
-          ${field({ label: 'Senha inicial', name: 'password', type: 'password', attrs: 'placeholder="Mínimo 4 caracteres"' })}
-        `,
-        onSubmit: async (data, form) => {
-          try {
-            const created = await ctx.auth.register(data, { autoLogin: false });
-            adminFetchedOnce = true;
-            toast(`Conta @${created.username} criada com sucesso.`);
-            form.closest('dialog')?.close();
-            ctx.rerender();
-          } catch (err) {
-            const errEl = form.querySelector('.form-error');
-            if (errEl) {
-              errEl.textContent = err.message;
-              errEl.hidden = false;
-            }
-          }
-          return false;
-        },
-      });
-    },
     'delete-user': async (el, ctx) => {
       const ok = await confirmDialog({
-        title: `Excluir conta de ${el.dataset.name}?`,
-        message: 'O login e todos os lançamentos, contas e parcelamentos desta pessoa serão apagados permanentemente da nuvem.',
-        confirmLabel: 'Excluir conta',
+        title: `Apagar conta de ${el.dataset.name}?`,
+        message: 'O login e todos os dados vinculados a esta conta serão apagados permanentemente.',
+        confirmLabel: 'Apagar conta',
       });
       if (!ok) return;
       try {
         await ctx.auth.deleteUser(el.dataset.id);
-        toast('Conta removida.');
+        toast('Conta apagada com sucesso.');
       } catch (err) {
         toast(err.message, { type: 'error' });
       }

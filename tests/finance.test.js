@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { toCents, formatMoney, maskMoneyInput, centsToInput, addMonths, monthDiff, dueDateFor } from '../src/js/utils.js';
 import { createStore, storageKeyForUser } from '../src/js/store.js';
 import { createAuth, DEFAULT_ADMIN_USER } from '../src/js/services/auth.js';
+import { adminView } from '../src/js/views/auth.js';
 import {
   monthSummary,
   filterTransactions,
@@ -272,7 +273,7 @@ test('lançamentos futuros já validam no total em conta mas só constam na entr
   assert.equal(totalAccountMoney(state, '2026-12', '2026-12-20'), 350000);
 });
 
-test('autenticação multi-contas, sessão persistente e acesso de admin', async () => {
+test('autenticação multi-contas e painel admin restrito apenas a listar e apagar contas', async () => {
   const storage = memoryStorage();
   const testAdminPass = 'senha-exclusiva-de-teste';
   const auth = createAuth(storage, { localAdminPassword: testAdminPass });
@@ -281,7 +282,7 @@ test('autenticação multi-contas, sessão persistente e acesso de admin', async
   // Criação da conta Ana já deixa a sessão salva
   const ana = await auth.register({ name: 'Ana', username: 'ana', password: '1234' });
   assert.equal(auth.getContext().authenticated, true);
-  assert.equal(auth.getContext().viewingUser.username, 'ana');
+  assert.equal(auth.getContext().user.username, 'ana');
 
   // Reabrir o app (nova instância lendo o mesmo storage) mantém Ana logada automaticamente
   const reloadedAuth = createAuth(storage, { localAdminPassword: testAdminPass });
@@ -293,23 +294,42 @@ test('autenticação multi-contas, sessão persistente e acesso de admin', async
   const store = createStore(storage, storageKeyForUser(ana.id));
   store.addTransaction({ type: 'income', description: 'Salário Ana', amount: 400000, category: 'salario', date: '2026-11-05' });
 
-  reloadedAuth.logout();
+  await reloadedAuth.logout();
   const bruno = await reloadedAuth.register({ name: 'Bruno', username: 'bruno', password: '5678' });
   store.switchKey(storageKeyForUser(bruno.id));
   assert.equal(store.getState().transactions.length, 0);
 
   // Senha errada bloqueia acesso à conta da Ana
-  reloadedAuth.logout();
+  await reloadedAuth.logout();
   await assert.rejects(() => reloadedAuth.login({ username: 'ana', password: 'errada' }));
 
-  // Admin consegue entrar e acessar todas as contas
+  // Admin consegue entrar e ver quem tem conta criada, mas NÃO pode entrar nas contas nem ver saldos
   await reloadedAuth.login({ username: DEFAULT_ADMIN_USER, password: testAdminPass });
   assert.equal(reloadedAuth.getContext().isAdmin, true);
+  assert.equal(reloadedAuth.getContext().impersonating, false);
+  assert.equal(reloadedAuth.switchViewingUser, undefined);
   assert.equal(reloadedAuth.listUsers().length, 3); // admin + ana + bruno
 
-  reloadedAuth.switchViewingUser(ana.id);
-  assert.equal(reloadedAuth.getContext().impersonating, true);
-  store.switchKey(storageKeyForUser(reloadedAuth.getContext().viewingUser.id));
-  assert.equal(store.getState().transactions.length, 1);
-  assert.equal(store.getState().transactions[0].description, 'Salário Ana');
+  // Admin também não pode alterar a senha de outra conta
+  await assert.rejects(() =>
+    reloadedAuth.changePassword({ targetUserId: ana.id, newPassword: '9999' }),
+  );
+
+  // Renderização do Painel Admin mostra quem criou conta e o botão de apagar, sem saldo e sem entrar na conta
+  const html = adminView.render({ auth: reloadedAuth, rerender: () => {} });
+  assert.match(html, /@ana/);
+  assert.match(html, /@bruno/);
+  assert.match(html, /data-action="delete-user"/);
+  assert.doesNotMatch(html, /Saldo acumulado/);
+  assert.doesNotMatch(html, /R\$/);
+  assert.doesNotMatch(html, /inspect-user/);
+  assert.doesNotMatch(html, /Acessar conta/);
+  assert.doesNotMatch(html, /reset-pass/);
+  assert.doesNotMatch(html, /create-user/);
+
+  // Admin consegue apagar uma conta criada (e seus dados locais), mas não a conta admin
+  await reloadedAuth.deleteUser(ana.id);
+  assert.equal(reloadedAuth.listUsers().some((u) => u.id === ana.id), false);
+  assert.equal(storage.getItem(storageKeyForUser(ana.id)), null);
+  await assert.rejects(() => reloadedAuth.deleteUser(reloadedAuth.getContext().user.id));
 });

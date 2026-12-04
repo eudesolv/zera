@@ -5,7 +5,7 @@
  * seletor de mês, tema e atalhos de teclado.
  */
 import { buildSampleData } from './data/sample.js';
-import { createAuth } from './services/auth.js';
+import { createAuth } from './services/auth.js?v=4.1';
 import { createStore, storageKeyForUser } from './store.js';
 import { openTransactionForm } from './ui/dialogs.js';
 import { icon } from './ui/icons.js';
@@ -14,13 +14,13 @@ import { toast } from './ui/toast.js';
 import {
   addMonths, escapeHtml, monthKey, monthLabel, todayISO,
 } from './utils.js';
-import { adminView, bindAuthScreen, renderAuthScreen } from './views/auth.js?v=3.2';
+import { adminView, bindAuthScreen, renderAuthScreen } from './views/auth.js?v=4.1';
 import { billsView } from './views/bills.js';
 import { dashboardView } from './views/dashboard.js?v=3.8';
 import { horizonView } from './views/horizon.js';
 import { installmentsView } from './views/installments.js?v=3.5';
 import { piggyView } from './views/piggy.js';
-import { settingsView } from './views/settings.js';
+import { settingsView } from './views/settings.js?v=4.1';
 import { transactionsView } from './views/transactions.js?v=3.8';
 
 const ROUTES = {
@@ -40,13 +40,12 @@ await auth.init();
 const initialAuth = auth.getContext();
 const store = createStore(
   window.localStorage,
-  storageKeyForUser(initialAuth.viewingUser?.id),
+  storageKeyForUser(initialAuth.user?.id),
 );
 
 const appShell = document.querySelector('.app');
 const authHost = document.getElementById('auth-root');
 const viewEl = document.getElementById('view');
-const adminBannerEl = document.getElementById('admin-banner');
 let currentMonth = sessionStorage.getItem('zera:month') || monthKey();
 let syncTimer = null;
 
@@ -180,25 +179,10 @@ function renderChrome(view, authCtx) {
     userBadge.innerHTML = `
       <span class="user-chip__avatar">${icon(authCtx.isAdmin ? 'shield' : 'user')}</span>
       <span class="user-chip__info">
-        <strong>${escapeHtml(authCtx.viewingUser.name)}</strong>
-        <small>@${escapeHtml(authCtx.viewingUser.username)}${authCtx.impersonating ? ' • via Admin' : ''}</small>
+        <strong>${escapeHtml(authCtx.user.name)}</strong>
+        <small>@${escapeHtml(authCtx.user.username)}</small>
       </span>
       <button type="button" class="icon-btn" data-action="logout" title="Sair / Trocar conta" aria-label="Sair">${icon('logOut')}</button>`;
-  }
-
-  if (adminBannerEl) {
-    if (authCtx.impersonating) {
-      adminBannerEl.hidden = false;
-      adminBannerEl.innerHTML = `
-        <span>${icon('shield')} Modo Administrador: visualizando a conta de <strong>${escapeHtml(authCtx.viewingUser.name)}</strong> (@${escapeHtml(authCtx.viewingUser.username)})</span>
-        <div class="admin-banner__actions">
-          <a class="btn btn--ghost btn--sm" href="#/admin">Trocar conta</a>
-          <button type="button" class="btn btn--soft btn--sm" data-action="exit-impersonation">Voltar ao Admin</button>
-        </div>`;
-    } else {
-      adminBannerEl.hidden = true;
-      adminBannerEl.innerHTML = '';
-    }
   }
 
   const picker = document.getElementById('month-picker');
@@ -220,7 +204,7 @@ function render() {
     return;
   }
 
-  store.switchKey(storageKeyForUser(authCtx.viewingUser.id));
+  store.switchKey(storageKeyForUser(authCtx.user.id));
 
   authHost.hidden = true;
   authHost.innerHTML = '';
@@ -247,11 +231,6 @@ const GLOBAL_ACTIONS = {
   logout: async () => {
     await auth.logout();
     toast('Sessão encerrada.', { type: 'info' });
-  },
-  'exit-impersonation': async () => {
-    const { user } = auth.getContext();
-    if (user) await auth.switchViewingUser(user.id);
-    window.location.hash = '#/admin';
   },
 };
 

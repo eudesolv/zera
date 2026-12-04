@@ -96,21 +96,6 @@
 .user-chip__info strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-chip__info small { font-size: 11.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.admin-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 10px 32px;
-  font-size: 13px;
-  background: var(--warning-soft);
-  border-bottom: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
-}
-.admin-banner > span { display: inline-flex; align-items: center; gap: 8px; }
-.admin-banner > span .icon { color: var(--warning); }
-.admin-banner__actions { display: flex; gap: 8px; }
-
 /* ---------- Main ---------- */
 .main {
   min-width: 0;
@@ -202,7 +187,6 @@
   .brand--mobile { display: flex; flex-shrink: 0; }
   .brand--mobile .brand__logo { width: 34px; height: 34px; border-radius: 10px; }
   .mobile-only { display: grid !important; }
-  .admin-banner { padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); }
 
   .topbar {
     width: 100%;

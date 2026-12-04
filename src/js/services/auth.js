@@ -164,13 +164,12 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       }
       const actor = session.user;
       const isAdmin = actor.role === 'admin';
-      const target = isAdmin && session.viewingUser ? session.viewingUser : actor;
       return {
         authenticated: true,
         user: actor,
-        viewingUser: target,
+        viewingUser: actor,
         isAdmin,
-        impersonating: isAdmin && target.id !== actor.id,
+        impersonating: false,
         cloud: true,
         cloudStatus,
       };
@@ -181,16 +180,14 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
     if (!actor) return { authenticated: false, user: null, viewingUser: null, isAdmin: false, impersonating: false, cloud: false, cloudStatus: 'local' };
 
     const isAdmin = actor.role === 'admin';
-    const target = isAdmin && session.viewingUserId
-      ? (users.find((u) => u.id === session.viewingUserId) ?? actor)
-      : actor;
+    const safeActor = publicUser(actor);
 
     return {
       authenticated: true,
-      user: publicUser(actor),
-      viewingUser: publicUser(target),
+      user: safeActor,
+      viewingUser: safeActor,
       isAdmin,
-      impersonating: isAdmin && target.id !== actor.id,
+      impersonating: false,
       cloud: false,
       cloudStatus: 'local',
     };
@@ -232,14 +229,13 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       try {
         const res = await callRpc('zera_fetch_session', {
           p_token: session.token,
-          p_viewing_user_id: session.viewingUser?.id || session.user?.id || null,
         });
         cloudStatus = 'online';
-        cacheCloudData(res.viewingUser.id, res.data);
+        cacheCloudData(res.user.id, res.data);
         session = {
           ...session,
           user: res.user,
-          viewingUser: res.viewingUser,
+          viewingUser: res.user,
         };
         writeJSON(SESSION_KEY, session);
         return res.data;
@@ -269,38 +265,37 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       return useCloud ? cloudUsersCache : users.map(publicUser);
     },
 
-    /** Busca lista atualizada de contas no Supabase (exclusivo Admin). */
+    /** Busca lista atualizada de contas no Supabase (exclusivo Admin, sem saldos ou dados financeiros). */
     async fetchAllUsers() {
       if (!useCloud) return users.map(publicUser);
       if (!session?.token) return [];
       const list = await callRpc('zera_admin_list_users', { p_token: session.token });
-      cloudUsersCache = Array.isArray(list) ? list : [];
+      cloudUsersCache = Array.isArray(list)
+        ? list.map(({ metrics: _m, ...safe }) => safe)
+        : [];
       cloudStatus = 'online';
       return cloudUsersCache;
     },
 
-    /** Baixa os dados mais recentes da conta em visualização na nuvem. */
+    /** Baixa os dados mais recentes da própria conta logada na nuvem. */
     async pullCloudData() {
       if (!useCloud || !session?.token) return null;
       const res = await callRpc('zera_fetch_session', {
         p_token: session.token,
-        p_viewing_user_id: session.viewingUser?.id || session.user?.id || null,
       });
       cloudStatus = 'online';
-      cacheCloudData(res.viewingUser.id, res.data);
-      session = { ...session, user: res.user, viewingUser: res.viewingUser };
+      cacheCloudData(res.user.id, res.data);
+      session = { ...session, user: res.user, viewingUser: res.user };
       writeJSON(SESSION_KEY, session);
       return res.data;
     },
 
-    /** Envia o estado atual da conta em visualização para o Supabase. */
+    /** Envia o estado atual da própria conta logada para o Supabase. */
     async pushCloudData(data) {
       if (!useCloud || !session?.token) return;
-      const targetId = session.viewingUser?.id || session.user?.id;
       await callRpc('zera_save_data', {
         p_token: session.token,
         p_data: data,
-        p_target_user_id: targetId,
       });
       cloudStatus = 'online';
     },
@@ -418,63 +413,35 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       }
     },
 
-    /** Permite apenas ao admin inspecionar/gerenciar os dados de outra conta. */
-    async switchViewingUser(targetUserId) {
-      const ctx = getCurrentContext();
-      if (!ctx.isAdmin) throw new Error('Apenas o administrador pode acessar outras contas.');
-
-      if (useCloud) {
-        const res = await callRpc('zera_fetch_session', {
-          p_token: session.token,
-          p_viewing_user_id: targetUserId,
-        });
-        cacheCloudData(res.viewingUser.id, res.data);
-        saveSession({ ...session, user: res.user, viewingUser: res.viewingUser });
-        return res.data;
-      }
-
-      const target = users.find((u) => u.id === targetUserId);
-      if (!target) throw new Error('Conta não encontrada.');
-      saveSession({ ...session, viewingUserId: target.id });
-      return null;
-    },
-
-    /** Altera a senha do próprio usuário logado ou (se admin) de qualquer conta. */
+    /** Altera exclusivamente a senha do próprio usuário logado (exige senha atual). */
     async changePassword({ targetUserId, currentPassword, newPassword }) {
       const ctx = getCurrentContext();
       if (!ctx.authenticated) throw new Error('Sessão inválida.');
+      if (targetUserId && targetUserId !== ctx.user.id) {
+        throw new Error('Sem permissão para alterar a senha de outra conta.');
+      }
 
       if (useCloud) {
         await callRpc('zera_change_password', {
           p_token: session.token,
           p_current_password: currentPassword || null,
           p_new_password: String(newPassword ?? ''),
-          p_target_user_id: targetUserId || ctx.user.id,
         });
-        if (!targetUserId || targetUserId === ctx.user.id) {
-          session = { ...session, user: { ...session.user, defaultPassword: false } };
-          writeJSON(SESSION_KEY, session);
-        }
-        await this.fetchAllUsers().catch(() => {});
+        session = { ...session, user: { ...session.user, defaultPassword: false } };
+        writeJSON(SESSION_KEY, session);
         notify();
         return;
       }
 
-      const targetId = targetUserId || ctx.user.id;
-      if (targetId !== ctx.user.id && !ctx.isAdmin) {
-        throw new Error('Sem permissão para alterar a senha de outra conta.');
-      }
       if (String(newPassword ?? '').length < 4) {
         throw new Error('A nova senha deve ter pelo menos 4 caracteres.');
       }
 
-      const user = users.find((u) => u.id === targetId);
+      const user = users.find((u) => u.id === ctx.user.id);
       if (!user) throw new Error('Conta não encontrada.');
 
-      if (!ctx.isAdmin || targetId === ctx.user.id) {
-        const valid = await verifyPassword(String(currentPassword ?? ''), user.salt, user.hash);
-        if (!valid) throw new Error('A senha atual está incorreta.');
-      }
+      const valid = await verifyPassword(String(currentPassword ?? ''), user.salt, user.hash);
+      if (!valid) throw new Error('A senha atual está incorreta.');
 
       const { salt, hash } = await hashPassword(newPassword);
       user.salt = salt;
@@ -484,7 +451,7 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       notify();
     },
 
-    /** Admin pode excluir uma conta de usuário e seus dados. */
+    /** Admin pode excluir uma conta de usuário criada e seus dados. */
     async deleteUser(targetUserId) {
       const ctx = getCurrentContext();
       if (!ctx.isAdmin) throw new Error('Apenas o administrador pode excluir contas.');
@@ -496,11 +463,7 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
         });
         storage?.removeItem(storageKeyForUser(targetUserId));
         await this.fetchAllUsers().catch(() => {});
-        if (session?.viewingUser?.id === targetUserId) {
-          await this.switchViewingUser(ctx.user.id);
-        } else {
-          notify();
-        }
+        notify();
         return;
       }
 
@@ -511,12 +474,7 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       users = users.filter((u) => u.id !== targetUserId);
       saveUsers();
       storage?.removeItem(storageKeyForUser(targetUserId));
-
-      if (session?.viewingUserId === targetUserId) {
-        saveSession({ ...session, viewingUserId: ctx.user.id });
-      } else {
-        notify();
-      }
+      notify();
     },
   };
 }

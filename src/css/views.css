@@ -216,11 +216,6 @@
 .auth-admin-tip p { margin-top: 8px; line-height: 1.5; }
 .auth-admin-tip code { padding: 1px 6px; background: var(--surface-3); border-radius: 5px; color: var(--text); font-weight: 600; }
 
-.admin-user.is-viewing {
-  background: var(--primary-soft);
-  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
-}
-
 /* ---------- Horizonte: Até onde acabam as contas ---------- */
 .runway-list { display: flex; flex-direction: column; gap: 14px; }
 .runway-row {
