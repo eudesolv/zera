@@ -3,7 +3,7 @@
  * Todos retornam strings HTML.
  */
 import { getCategory } from '../config/categories.js';
-import { daysBetween } from '../services/finance.js';
+import { daysBetween } from '../services/finance.js?v=4.3';
 import { escapeHtml, formatDate, formatMoney, plural, todayISO } from '../utils.js';
 import { icon } from './icons.js';
 

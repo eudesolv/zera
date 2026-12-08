@@ -5,6 +5,7 @@ import { toCents, formatMoney, maskMoneyInput, centsToInput, addMonths, monthDif
 import { createStore, storageKeyForUser } from '../src/js/store.js';
 import { createAuth, DEFAULT_ADMIN_USER } from '../src/js/services/auth.js';
 import { adminView } from '../src/js/views/auth.js';
+import { installmentsView } from '../src/js/views/installments.js';
 import {
   monthSummary,
   filterTransactions,
@@ -14,6 +15,7 @@ import {
   billsForMonth,
   billsSummary,
   installmentInfo,
+  installmentsForMonth,
   installmentsSummary,
   installmentProjection,
   cardsSummaryForInstallments,
@@ -332,4 +334,166 @@ test('autenticação multi-contas e painel admin restrito apenas a listar e apag
   assert.equal(reloadedAuth.listUsers().some((u) => u.id === ana.id), false);
   assert.equal(storage.getItem(storageKeyForUser(ana.id)), null);
   await assert.rejects(() => reloadedAuth.deleteUser(reloadedAuth.getContext().user.id));
+});
+
+test('pagamento mensal nos parcelamentos: paga o mensal, não deixa nenhum parcelamento à mostra quando quitado e exibe só se tiver no mês seguinte', () => {
+  const store = createStore(memoryStorage());
+
+  // 1) Geladeira: 3x de R$ 400 começando em 2026-12 (dez/26, jan/27, fev/27)
+  const geladeira = store.addInstallment({
+    description: 'Geladeira Inox',
+    category: 'moradia',
+    card: 'nubank',
+    installmentAmount: 40000,
+    totalInstallments: 3,
+    paidInstallments: 0,
+    firstMonth: '2026-12',
+    dueDay: 10,
+  });
+
+  // 2) Microfone: parcela única em 2026-12 de R$ 150 — fica totalmente quitado ao pagar dez/26
+  const microfone = store.addInstallment({
+    description: 'Microfone USB',
+    category: 'compras',
+    card: 'inter',
+    installmentAmount: 15000,
+    totalInstallments: 1,
+    paidInstallments: 0,
+    firstMonth: '2026-12',
+    dueDay: 15,
+  });
+
+  // 3) Item já quitado anteriormente — NUNCA pode ficar à mostra em nenhum mês
+  store.addInstallment({
+    description: 'Cadeira Escritório',
+    category: 'moradia',
+    card: 'itau',
+    installmentAmount: 20000,
+    totalInstallments: 2,
+    paidInstallments: 2,
+    firstMonth: '2026-10',
+    dueDay: 10,
+  });
+
+  // 4) Sofá Futuro: começa somente em 2027-01 (2x de R$ 300) — NÃO pode aparecer em 2026-12
+  const sofa = store.addInstallment({
+    description: 'Sofá Retrátil',
+    category: 'moradia',
+    card: 'nubank',
+    installmentAmount: 30000,
+    totalInstallments: 2,
+    paidInstallments: 0,
+    firstMonth: '2027-01',
+    dueDay: 12,
+  });
+
+  const renderForMonth = (month, today = '2026-12-05') =>
+    installmentsView.render({
+      store,
+      state: store.getState(),
+      month,
+      today,
+      setMonth: () => {},
+      rerender: () => {},
+    });
+
+  // Em 2026-11 (sem cobrança em aberto): nenhum parcelamento aparece
+  const novHtml = renderForMonth('2026-11', '2026-11-10');
+  assert.equal(installmentsForMonth(store.getState(), '2026-11').filter((x) => !x.paid).length, 0);
+  assert.doesNotMatch(novHtml, /inst-card/);
+  assert.doesNotMatch(novHtml, /Geladeira Inox/);
+  assert.doesNotMatch(novHtml, /Microfone USB/);
+  assert.doesNotMatch(novHtml, /Cadeira Escritório/);
+  assert.doesNotMatch(novHtml, /Sofá Retrátil/);
+
+  // Em 2026-12: aparecem apenas Geladeira (R$ 400) + Microfone (R$ 150) = R$ 550,00
+  // Cadeira (já quitada) e Sofá (só no mês seguinte) NÃO ficam à mostra e não há abas de "Quitados"/"Pagos"
+  let decSummary = installmentsSummary(store.getState(), '2026-12', '2026-12-05');
+  assert.equal(decSummary.monthTotal, 55000);
+  assert.equal(decSummary.monthPending, 55000);
+  assert.equal(decSummary.monthPendingCount, 2);
+
+  let decHtml = renderForMonth('2026-12');
+  assert.match(decHtml, /Pagar mensal/);
+  assert.match(decHtml, /550,00/);
+  assert.match(decHtml, /Geladeira Inox/);
+  assert.match(decHtml, /Microfone USB/);
+  assert.doesNotMatch(decHtml, /Cadeira Escritório/);
+  assert.doesNotMatch(decHtml, /Sofá Retrátil/);
+  assert.doesNotMatch(decHtml, /role="tablist"/);
+
+  // Pagando individualmente o Microfone em 2026-12: ele fica quitado e some imediatamente
+  store.payInstallment(microfone.id, { date: '2026-12-05', register: true, month: '2026-12' });
+  decSummary = installmentsSummary(store.getState(), '2026-12', '2026-12-05');
+  assert.equal(decSummary.monthPending, 40000);
+  assert.equal(decSummary.monthPaid, 15000);
+
+  decHtml = renderForMonth('2026-12');
+  assert.doesNotMatch(decHtml, /Microfone USB/);
+  assert.match(decHtml, /Geladeira Inox/);
+
+  // Clicando em "Pagar mensal" em 2026-12: quita o restante (Geladeira) e NENHUM parcelamento ou cartão fica à mostra
+  const paidCount = store.payMonthInstallments('2026-12', { date: '2026-12-10', register: true });
+  assert.equal(paidCount, 1);
+  assert.equal(monthSummary(store.getState(), '2026-12').expense, 55000);
+
+  decSummary = installmentsSummary(store.getState(), '2026-12', '2026-12-10');
+  assert.equal(decSummary.monthPending, 0);
+  assert.equal(decSummary.monthIsPaid, true);
+
+  decHtml = renderForMonth('2026-12', '2026-12-10');
+  assert.doesNotMatch(decHtml, /class="inst-card/);
+  assert.doesNotMatch(decHtml, /card-summary-list/);
+  assert.doesNotMatch(decHtml, /Geladeira Inox/);
+  assert.doesNotMatch(decHtml, /Microfone USB/);
+  assert.doesNotMatch(decHtml, /Cadeira Escritório/);
+  assert.match(decHtml, /Tudo pago em/);
+
+  // No mês seguinte (2027-01):
+  // - Geladeira (2/3) aparece pois ainda tem parcela em 2027-01;
+  // - Sofá Retrátil (1/2) aparece pois tem parcela em 2027-01;
+  // - Microfone USB e Cadeira Escritório NÃO aparecem pois já estão quitados!
+  const janSummary = installmentsSummary(store.getState(), '2027-01', '2027-01-05');
+  assert.equal(janSummary.monthPending, 40000 + 30000);
+  assert.equal(janSummary.monthPendingCount, 2);
+
+  let janHtml = renderForMonth('2027-01', '2027-01-05');
+  assert.match(janHtml, /Geladeira Inox/);
+  assert.match(janHtml, /2\/3/);
+  assert.match(janHtml, /Sofá Retrátil/);
+  assert.match(janHtml, /1\/2/);
+  assert.doesNotMatch(janHtml, /Microfone USB/);
+  assert.doesNotMatch(janHtml, /Cadeira Escritório/);
+  assert.match(janHtml, /700,00/);
+
+  // Quitando jan/27 e fev/27, tudo fica 100% quitado e nenhum parcelamento aparece nem em fev/27 nem em mar/27
+  store.payMonthInstallments('2027-01', { date: '2027-01-10', register: true });
+  janHtml = renderForMonth('2027-01', '2027-01-10');
+  assert.doesNotMatch(janHtml, /class="inst-card/);
+  assert.doesNotMatch(janHtml, /Geladeira Inox/);
+  assert.doesNotMatch(janHtml, /Sofá Retrátil/);
+
+  store.payMonthInstallments('2027-02', { date: '2027-02-10', register: true });
+  const febHtml = renderForMonth('2027-02', '2027-02-10');
+  assert.doesNotMatch(febHtml, /class="inst-card/);
+  assert.match(febHtml, /Nenhum parcelamento pendente para o mês seguinte/);
+
+  const marHtml = renderForMonth('2027-03', '2027-03-05');
+  assert.doesNotMatch(marHtml, /class="inst-card/);
+  assert.doesNotMatch(marHtml, /Geladeira Inox/);
+  assert.doesNotMatch(marHtml, /Sofá Retrátil/);
+
+  // Desfazer seletivamente apenas o Sofá em 2027-02 restaura somente ele; desfazer tudo em 2026-12 restaura os 2 de dez/26
+  assert.equal(store.unpayMonthInstallments('2027-02', { ids: [sofa.id] }), 1);
+  const febAfterSelectiveUndo = renderForMonth('2027-02', '2027-02-10');
+  assert.match(febAfterSelectiveUndo, /Sofá Retrátil/);
+  assert.doesNotMatch(febAfterSelectiveUndo, /Geladeira Inox/);
+
+  const undone = store.unpayMonthInstallments('2026-12');
+  assert.equal(undone, 2);
+  assert.equal(monthSummary(store.getState(), '2026-12').expense, 0);
+  assert.equal(store.getState().installments.find((i) => i.id === geladeira.id).paidInstallments, 2); // jan e fev continuam pagos
+  decHtml = renderForMonth('2026-12', '2026-12-10');
+  assert.match(decHtml, /Geladeira Inox/);
+  assert.match(decHtml, /Microfone USB/);
 });

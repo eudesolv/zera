@@ -2,7 +2,7 @@
  * Tela: Configurações, backup e dados.
  */
 import { getCategory } from '../config/categories.js';
-import { sortTransactions } from '../services/finance.js';
+import { sortTransactions } from '../services/finance.js?v=4.3';
 import { button, pageHeader } from '../ui/components.js';
 import { field } from '../ui/forms.js';
 import { icon } from '../ui/icons.js';

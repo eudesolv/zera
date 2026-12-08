@@ -281,17 +281,33 @@ export function billsSummary(items) {
 export const installmentDueDate = (inst, number) =>
   dueDateFor(addMonths(inst.firstMonth, number - 1), inst.dueDay);
 
+/** Verifica se uma parcela específica (1..totalInstallments) já foi paga. */
+export function isInstallmentParcelPaid(inst, number) {
+  if (number < 1 || number > inst.totalInstallments) return false;
+  if (Array.isArray(inst.paidNumbers)) return inst.paidNumbers.includes(number);
+  return number <= inst.paidInstallments;
+}
+
 /** Informações derivadas de um parcelamento (quanto falta, próxima parcela, status...). */
 export function installmentInfo(inst, today = todayISO()) {
   const total = inst.totalInstallments;
-  const paid = inst.paidInstallments;
+  const paidSet = new Set(
+    Array.isArray(inst.paidNumbers)
+      ? inst.paidNumbers.filter((n) => n >= 1 && n <= total)
+      : Array.from({ length: Math.min(total, Math.max(0, inst.paidInstallments)) }, (_, i) => i + 1),
+  );
+  const paid = paidSet.size;
   const remainingCount = Math.max(0, total - paid);
   const finished = remainingCount === 0;
-  const nextNumber = finished ? null : paid + 1;
-  const nextDueDate = finished ? null : installmentDueDate(inst, nextNumber);
 
+  let nextNumber = null;
   let overdueCount = 0;
-  for (let n = paid + 1; n <= total && installmentDueDate(inst, n) < today; n += 1) overdueCount += 1;
+  for (let n = 1; n <= total; n += 1) {
+    if (paidSet.has(n)) continue;
+    if (nextNumber === null) nextNumber = n;
+    if (installmentDueDate(inst, n) < today) overdueCount += 1;
+  }
+  const nextDueDate = finished ? null : installmentDueDate(inst, nextNumber);
 
   return {
     total,
@@ -300,7 +316,7 @@ export function installmentInfo(inst, today = todayISO()) {
     finished,
     nextNumber,
     nextDueDate,
-    nextMonth: finished ? null : addMonths(inst.firstMonth, paid),
+    nextMonth: finished ? null : addMonths(inst.firstMonth, nextNumber - 1),
     endMonth: addMonths(inst.firstMonth, total - 1),
     totalAmount: total * inst.installmentAmount,
     paidAmount: paid * inst.installmentAmount,
@@ -311,16 +327,17 @@ export function installmentInfo(inst, today = todayISO()) {
   };
 }
 
-/** Parcelas que vencem no mês informado. */
+/** Parcelas que pertencem ao mês informado (1 por parcelamento ativo naquele mês). */
 export function installmentsForMonth(state, month, today = todayISO()) {
   return state.installments
     .map((inst) => {
       const number = monthDiff(inst.firstMonth, month) + 1;
       if (number < 1 || number > inst.totalInstallments) return null;
       const dueDate = installmentDueDate(inst, number);
-      const paid = number <= inst.paidInstallments;
+      const paid = isInstallmentParcelPaid(inst, number);
       return {
         inst,
+        info: installmentInfo(inst, today),
         number,
         dueDate,
         amount: inst.installmentAmount,
@@ -329,21 +346,28 @@ export function installmentsForMonth(state, month, today = todayISO()) {
       };
     })
     .filter(Boolean)
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.inst.description.localeCompare(b.inst.description));
 }
 
 export function installmentsSummary(state, month, today = todayISO()) {
   const infos = state.installments.map((inst) => ({ inst, info: installmentInfo(inst, today) }));
   const active = infos.filter((x) => !x.info.finished);
   const ofMonth = installmentsForMonth(state, month, today);
+  const pendingOfMonth = ofMonth.filter((x) => !x.paid);
+  const paidOfMonth = ofMonth.filter((x) => x.paid);
   return {
     activeCount: active.length,
     finishedCount: infos.length - active.length,
     totalRemaining: sum(active, (x) => x.info.remainingAmount),
     remainingParcels: sum(active, (x) => x.info.remainingCount),
     overdueCount: sum(active, (x) => x.info.overdueCount),
+    monthCount: ofMonth.length,
+    monthPendingCount: pendingOfMonth.length,
+    monthPaidCount: paidOfMonth.length,
     monthTotal: sum(ofMonth, (x) => x.amount),
-    monthPending: sum(ofMonth.filter((x) => !x.paid), (x) => x.amount),
+    monthPaid: sum(paidOfMonth, (x) => x.amount),
+    monthPending: sum(pendingOfMonth, (x) => x.amount),
+    monthIsPaid: ofMonth.length > 0 && pendingOfMonth.length === 0,
     lastEndMonth: active.reduce((max, x) => (x.info.endMonth > max ? x.info.endMonth : max), ''),
   };
 }
@@ -354,7 +378,7 @@ export function installmentProjection(state, fromMonth, count = 12) {
     const month = addMonths(fromMonth, i);
     const total = sum(state.installments, (inst) => {
       const n = monthDiff(inst.firstMonth, month) + 1;
-      return n >= 1 && n <= inst.totalInstallments && n > inst.paidInstallments ? inst.installmentAmount : 0;
+      return n >= 1 && n <= inst.totalInstallments && !isInstallmentParcelPaid(inst, n) ? inst.installmentAmount : 0;
     });
     return { month, total };
   });
@@ -387,6 +411,7 @@ export function cardsSummaryForInstallments(state, month, today = todayISO()) {
       let monthPaid = 0;
       let monthPending = 0;
       let monthCount = 0;
+      let monthPendingCount = 0;
       let canUndoMonth = false;
 
       for (const { inst } of items) {
@@ -394,11 +419,12 @@ export function cardsSummaryForInstallments(state, month, today = todayISO()) {
         if (n < 1 || n > inst.totalInstallments) continue;
         monthCount += 1;
         monthTotal += inst.installmentAmount;
-        if (inst.paidInstallments >= n) {
+        if (isInstallmentParcelPaid(inst, n)) {
           monthPaid += inst.installmentAmount;
-          if (inst.paidInstallments === n) canUndoMonth = true;
+          canUndoMonth = true;
         } else {
           monthPending += inst.installmentAmount;
+          monthPendingCount += 1;
         }
       }
 
@@ -413,6 +439,7 @@ export function cardsSummaryForInstallments(state, month, today = todayISO()) {
         totalPaid,
         totalRemaining,
         monthCount,
+        monthPendingCount,
         monthTotal,
         monthPaid,
         monthPending,
@@ -443,7 +470,8 @@ export function upcomingDues(state, today = todayISO(), horizonDays = 10) {
   }
 
   for (const inst of state.installments) {
-    for (let n = inst.paidInstallments + 1; n <= inst.totalInstallments; n += 1) {
+    for (let n = 1; n <= inst.totalInstallments; n += 1) {
+      if (isInstallmentParcelPaid(inst, n)) continue;
       const dueDate = installmentDueDate(inst, n);
       if (dueDate > limit) break;
       items.push({
@@ -487,7 +515,7 @@ export function obligationsTimeline(state, fromMonth) {
 
     const installmentsTotal = sum(state.installments, (inst) => {
       const n = monthDiff(inst.firstMonth, month) + 1;
-      return n >= 1 && n <= inst.totalInstallments && n > inst.paidInstallments ? inst.installmentAmount : 0;
+      return n >= 1 && n <= inst.totalInstallments && !isInstallmentParcelPaid(inst, n) ? inst.installmentAmount : 0;
     });
 
     const boundedBillsTotal = sum(boundedBills, (b) =>

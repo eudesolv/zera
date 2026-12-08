@@ -64,12 +64,106 @@
 .card--chart-sm { padding: 16px 20px; }
 .card--chart-sm .card__header { margin-bottom: 8px; }
 
+.month-bill-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--warning) 14%, var(--surface)), var(--surface) 75%);
+  border-color: color-mix(in srgb, var(--warning) 32%, var(--border));
+}
+.month-bill-card.is-paid {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--income) 14%, var(--surface)), var(--surface) 75%);
+  border-color: color-mix(in srgb, var(--income) 32%, var(--border));
+}
+.month-bill-card.is-empty {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.month-bill-card__info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 240px;
+}
+.month-bill-card__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-radius: 14px;
+}
+.month-bill-card.is-paid .month-bill-card__icon {
+  color: var(--income);
+  background: var(--income-soft);
+}
+.month-bill-card.is-empty .month-bill-card__icon {
+  color: var(--primary-2);
+  background: var(--primary-soft);
+}
+.month-bill-card__icon .icon { width: 22px; height: 22px; }
+.month-bill-card__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.month-bill-card__heading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.month-bill-card__pay {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.month-bill-card__total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.month-bill-card__total > span { font-size: 12px; color: var(--text-3); }
+.month-bill-card__total strong .money { font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+.month-bill-card__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.month-pay-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  overflow-y: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.month-pay-summary li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+}
+.month-pay-summary li + li {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
 .inst-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+.inst-toolbar .tabs {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.inst-toolbar .tab {
+  white-space: nowrap;
 }
 
 .inst-card__tags {
@@ -274,6 +368,10 @@
   .summary-bar { grid-template-columns: repeat(2, 1fr); }
   .inst-grid { grid-template-columns: 1fr; }
   .inst-card__details { grid-template-columns: repeat(2, 1fr); }
+  .month-bill-card__pay { width: 100%; justify-content: space-between; margin-left: 0; }
+  .month-bill-card__total { align-items: flex-start; }
+  .month-bill-card__actions { width: 100%; }
+  .month-bill-card__actions .btn { flex: 1 1 auto; }
   .list-item { gap: 10px; flex-wrap: wrap; }
   .list-item--bill .list-item__actions, .list-item--tx .list-item__actions { min-width: 0; width: 100%; justify-content: flex-end; }
   .list-item--tx .list-item__actions { width: auto; }

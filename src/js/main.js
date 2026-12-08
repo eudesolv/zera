@@ -5,9 +5,9 @@
  * seletor de mês, tema e atalhos de teclado.
  */
 import { buildSampleData } from './data/sample.js';
-import { createAuth } from './services/auth.js?v=4.1';
-import { createStore, storageKeyForUser } from './store.js';
-import { openTransactionForm } from './ui/dialogs.js';
+import { createAuth } from './services/auth.js?v=4.3';
+import { createStore, storageKeyForUser } from './store.js?v=4.3';
+import { openTransactionForm } from './ui/dialogs.js?v=4.3';
 import { icon } from './ui/icons.js';
 import { confirmDialog } from './ui/modal.js';
 import { toast } from './ui/toast.js';
@@ -15,13 +15,13 @@ import {
   addMonths, escapeHtml, monthKey, monthLabel, todayISO,
 } from './utils.js';
 import { adminView, bindAuthScreen, renderAuthScreen } from './views/auth.js?v=4.1';
-import { billsView } from './views/bills.js';
-import { dashboardView } from './views/dashboard.js?v=3.8';
-import { horizonView } from './views/horizon.js';
-import { installmentsView } from './views/installments.js?v=3.5';
-import { piggyView } from './views/piggy.js';
-import { settingsView } from './views/settings.js?v=4.1';
-import { transactionsView } from './views/transactions.js?v=3.8';
+import { billsView } from './views/bills.js?v=4.3';
+import { dashboardView } from './views/dashboard.js?v=4.3';
+import { horizonView } from './views/horizon.js?v=4.3';
+import { installmentsView } from './views/installments.js?v=4.3';
+import { piggyView } from './views/piggy.js?v=4.3';
+import { settingsView } from './views/settings.js?v=4.3';
+import { transactionsView } from './views/transactions.js?v=4.3';
 
 const ROUTES = {
   '/': dashboardView,

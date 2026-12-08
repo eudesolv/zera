@@ -4,9 +4,11 @@
  */
 import { cardOptions } from '../config/cards.js';
 import { categoryOptions } from '../config/categories.js';
-import { installmentInfo } from '../services/finance.js';
 import {
-  addMonths, centsToInput, escapeHtml, formatDate, formatMoney, monthDiff, monthKey, monthShort, parseISODate, toCents, todayISO, toISODate,
+  installmentDueDate, installmentInfo, installmentsForMonth, isInstallmentParcelPaid,
+} from '../services/finance.js?v=4.3';
+import {
+  addMonths, centsToInput, escapeHtml, formatDate, formatMoney, monthDiff, monthKey, monthLabel, monthShort, parseISODate, plural, toCents, todayISO, toISODate,
 } from '../utils.js';
 import { confirmDialog, openModal } from './modal.js';
 import { field, row, segmented } from './forms.js';
@@ -292,8 +294,8 @@ export async function deleteBill(store, bill) {
 /* Parcelamentos                                                       */
 /* ------------------------------------------------------------------ */
 
-export function openInstallmentForm(store, { inst = null } = {}) {
-  const thisMonth = monthKey();
+export function openInstallmentForm(store, { inst = null, month = null } = {}) {
+  const thisMonth = month || monthKey();
   const state = store.getState();
   const options = cardOptions(state);
   const current = inst ?? {
@@ -409,6 +411,97 @@ export function openInstallmentForm(store, { inst = null } = {}) {
   });
 }
 
+export function openPayMonthInstallmentsForm(store, month, today = todayISO()) {
+  const pending = installmentsForMonth(store.getState(), month, today).filter((x) => !x.paid);
+  if (!pending.length) return;
+  const totalPending = pending.reduce((acc, x) => acc + x.amount, 0);
+  const defaultDate = today.slice(0, 7) === month ? today : `${month}-10`;
+
+  openModal({
+    title: `Pagar mensal de ${monthLabel(month)}`,
+    subtitle: `${plural(pending.length, 'parcelamento')} em aberto neste mês`,
+    submitLabel: 'Confirmar pagamento mensal',
+    body: `
+      <div class="preview">
+        <div>
+          <span>Total mensal a pagar</span>
+          <strong class="money">${formatMoney(totalPending)}</strong>
+        </div>
+        <div>
+          <span>Parcelas incluídas</span>
+          <strong>${plural(pending.length, 'parcela')}</strong>
+        </div>
+      </div>
+      <ul class="month-pay-summary">
+        ${pending.map((x) => `
+          <li>
+            <span>${escapeHtml(x.inst.description)} <small class="muted">(${x.number}/${x.inst.totalInstallments})</small></span>
+            <strong class="money">${formatMoney(x.amount)}</strong>
+          </li>`).join('')}
+      </ul>
+      ${field({ label: 'Data do pagamento', name: 'date', type: 'date', value: defaultDate, attrs: 'autofocus' })}
+      ${field({ label: 'Registrar parcelas como saída nos lançamentos', name: 'register', type: 'checkbox', value: true, hint: 'Recomendado: assim o valor pago entra no saldo do mês.' })}
+    `,
+    onSubmit(data) {
+      store.payMonthInstallments(month, {
+        date: requireText(data.date, 'a data'),
+        register: data.register,
+      });
+      const nextMonth = addMonths(month, 1);
+      const hasNext = installmentsForMonth(store.getState(), nextMonth, today).some((x) => !x.paid);
+      toast(
+        hasNext
+          ? `Mensal de ${monthLabel(month)} quitado! Próximas parcelas somente em ${monthShort(nextMonth)}.`
+          : `🎉 Mensal de ${monthLabel(month)} quitado! Nenhum parcelamento restante.`,
+      );
+    },
+  });
+}
+
+export async function unpayMonthInstallmentsDialog(store, month, today = todayISO()) {
+  const paid = installmentsForMonth(store.getState(), month, today).filter((x) => x.paid);
+  if (!paid.length) return;
+
+  if (paid.length === 1) {
+    const item = paid[0];
+    const ok = await confirmDialog({
+      title: `Desfazer pagamento de ${monthLabel(month)}?`,
+      message: `A parcela ${item.number}/${item.inst.totalInstallments} de "${item.inst.description}" voltará a aparecer em ${monthLabel(month)} e o lançamento correspondente será removido.`,
+      confirmLabel: 'Desfazer',
+    });
+    if (!ok) return;
+    store.unpayMonthInstallments(month, { ids: [item.inst.id] });
+    toast('Pagamento mensal desfeito.', { type: 'info' });
+    return;
+  }
+
+  openModal({
+    title: `Desfazer pagamento de ${monthLabel(month)}`,
+    subtitle: 'Selecione as parcelas deste mês que devem voltar a ficar em aberto:',
+    submitLabel: 'Desfazer pagamento',
+    danger: true,
+    body: `
+      <ul class="month-pay-summary">
+        ${paid.map((x) => `
+          <li>
+            <label class="check">
+              <input type="checkbox" name="unpay_${escapeHtml(x.inst.id)}" data-inst-id="${escapeHtml(x.inst.id)}" checked>
+              <span class="check__box"></span>
+              <span class="check__label">${escapeHtml(x.inst.description)} <small class="muted">(${x.number}/${x.inst.totalInstallments})</small></span>
+            </label>
+            <strong class="money">${formatMoney(x.amount)}</strong>
+          </li>`).join('')}
+      </ul>
+    `,
+    onSubmit(_data, form) {
+      const ids = [...form.querySelectorAll('input[data-inst-id]:checked')].map((cb) => cb.dataset.instId);
+      if (!ids.length) throw new Error('Selecione ao menos uma parcela para desfazer.');
+      store.unpayMonthInstallments(month, { ids });
+      toast('Pagamento mensal desfeito.', { type: 'info' });
+    },
+  });
+}
+
 export function openPayCardForm(store, cardGroup, month, today = todayISO()) {
   if (cardGroup.monthPending <= 0) return;
   const defaultDate = today.slice(0, 7) === month ? today : `${month}-10`;
@@ -442,34 +535,50 @@ export async function unpayCardMonthDialog(store, cardGroup, month) {
   toast('Pagamento do cartão desfeito.', { type: 'info' });
 }
 
-export function openPayInstallmentForm(store, inst, today = todayISO()) {
+export function openPayInstallmentForm(store, inst, today = todayISO(), { month = null, number = null } = {}) {
   const info = installmentInfo(inst, today);
-  if (info.finished) return;
+  const parcelNumber = number ?? (month ? monthDiff(inst.firstMonth, month) + 1 : info.nextNumber);
+  if (!parcelNumber || parcelNumber < 1 || parcelNumber > inst.totalInstallments || isInstallmentParcelPaid(inst, parcelNumber)) {
+    return;
+  }
+  const parcelDueDate = installmentDueDate(inst, parcelNumber);
+  const parcelMonth = parcelDueDate.slice(0, 7);
+  const defaultDate = today.slice(0, 7) === parcelMonth ? today : parcelDueDate;
 
   openModal({
-    title: `Pagar parcela ${info.nextNumber}/${info.total}`,
-    subtitle: `${inst.description} • ${formatMoney(inst.installmentAmount)} • vencimento ${formatDate(info.nextDueDate)}`,
+    title: `Pagar parcela ${parcelNumber}/${info.total}`,
+    subtitle: `${inst.description} • ${formatMoney(inst.installmentAmount)} • vencimento ${formatDate(parcelDueDate)}`,
     submitLabel: 'Confirmar pagamento',
     body: `
-      ${field({ label: 'Data do pagamento', name: 'date', type: 'date', value: today, attrs: 'autofocus' })}
+      ${field({ label: 'Data do pagamento', name: 'date', type: 'date', value: defaultDate, attrs: 'autofocus' })}
       ${field({ label: 'Registrar como saída nos lançamentos', name: 'register', type: 'checkbox', value: true, hint: 'Recomendado: assim o valor entra no saldo do mês.' })}
     `,
     onSubmit(data) {
-      store.payInstallment(inst.id, { date: requireText(data.date, 'a data'), register: data.register });
+      store.payInstallment(inst.id, {
+        date: requireText(data.date, 'a data'),
+        register: data.register,
+        number: parcelNumber,
+      });
       const remaining = info.remainingCount - 1;
-      toast(remaining === 0 ? `🎉 ${inst.description} quitado!` : `Parcela paga. Faltam ${remaining}.`);
+      toast(remaining === 0 ? `🎉 ${inst.description} quitado!` : `Parcela de ${monthShort(parcelMonth)} paga! Faltam ${remaining}.`);
     },
   });
 }
 
-export async function undoInstallment(store, inst) {
+export async function undoInstallment(store, inst, { month = null, number = null } = {}) {
+  const paidList = Array.isArray(inst.paidNumbers)
+    ? inst.paidNumbers
+    : Array.from({ length: inst.paidInstallments }, (_, i) => i + 1);
+  const targetNumber = number ?? (month ? monthDiff(inst.firstMonth, month) + 1 : paidList[paidList.length - 1]);
+  if (!targetNumber || !paidList.includes(targetNumber)) return;
+
   const ok = await confirmDialog({
-    title: 'Desfazer último pagamento?',
-    message: `A parcela ${inst.paidInstallments}/${inst.totalInstallments} de "${inst.description}" voltará a ficar em aberto e o lançamento correspondente será removido.`,
+    title: 'Desfazer pagamento da parcela?',
+    message: `A parcela ${targetNumber}/${inst.totalInstallments} de "${inst.description}" voltará a ficar em aberto e o lançamento correspondente será removido.`,
     confirmLabel: 'Desfazer',
   });
   if (!ok) return;
-  store.undoInstallment(inst.id);
+  store.undoInstallment(inst.id, { number: targetNumber });
   toast('Pagamento desfeito.', { type: 'info' });
 }
 

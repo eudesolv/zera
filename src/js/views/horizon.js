@@ -4,12 +4,12 @@
  * até o mês em que tudo termina, além de uma linha do tempo visual de cada item.
  */
 import { getCategory } from '../config/categories.js';
-import { obligationsTimeline } from '../services/finance.js';
+import { obligationsTimeline } from '../services/finance.js?v=4.3';
 import { areaRunwayChart } from '../ui/charts.js';
 import {
   button, categoryIcon, emptyState, money, pageHeader, statCard,
 } from '../ui/components.js';
-import { openBillForm, openInstallmentForm } from '../ui/dialogs.js';
+import { openBillForm, openInstallmentForm } from '../ui/dialogs.js?v=4.3';
 import { icon } from '../ui/icons.js';
 import {
   escapeHtml, monthDiff, monthLabel, monthShort, plural,
@@ -156,7 +156,7 @@ export const horizonView = {
       includeOngoing = !includeOngoing;
       ctx.rerender();
     },
-    'new-inst': (el, ctx) => openInstallmentForm(ctx.store),
+    'new-inst': (el, ctx) => openInstallmentForm(ctx.store, { month: ctx.month }),
     'new-bill': (el, ctx) => openBillForm(ctx.store, { month: ctx.month }),
   },
 };

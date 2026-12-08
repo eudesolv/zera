@@ -5,12 +5,12 @@ import {
   balanceUntil, billsForMonth, billsSummary, cardExpensesByCategory, cashExpensesByCategory,
   installmentsSummary, isPendingFutureIncome, monthlySeries, monthSummary, obligationsTimeline,
   pendingFutureIncomeTotal, piggySummary, sortTransactions, totalAccountMoney, upcomingDues,
-} from '../services/finance.js';
+} from '../services/finance.js?v=4.3';
 import { areaRunwayChart, barChart, donutChart } from '../ui/charts.js';
 import {
   button, categoryIcon, dueText, emptyState, money, pageHeader, progressBar, statCard, statusBadge, txMoney,
 } from '../ui/components.js';
-import { openPayBillForm, openPayInstallmentForm, openPiggyForm, openTransactionForm } from '../ui/dialogs.js';
+import { openPayBillForm, openPayInstallmentForm, openPiggyForm, openTransactionForm } from '../ui/dialogs.js?v=4.3';
 import {
   escapeHtml, formatDate, formatMoney, monthLabel, monthShort, plural,
 } from '../utils.js';
@@ -31,7 +31,7 @@ function renderUpcoming(ctx) {
         ${money(it.amount)}
         ${statusBadge(it.status, dueText(it.dueDate, it.status, ctx.today))}
       </div>
-      <button type="button" class="btn btn--soft btn--sm" data-action="pay-due" data-kind="${it.kind}" data-id="${it.id}" data-month="${it.month ?? ''}">Pagar</button>
+      <button type="button" class="btn btn--soft btn--sm" data-action="pay-due" data-kind="${it.kind}" data-id="${it.id}" data-month="${it.month ?? ''}" data-number="${it.number ?? ''}">Pagar</button>
     </li>`).join('')}</ul>`;
 }
 
@@ -252,7 +252,8 @@ export const dashboardView = {
         if (item) openPayBillForm(ctx.store, item, ctx.today);
       } else {
         const inst = ctx.state.installments.find((i) => i.id === id);
-        if (inst) openPayInstallmentForm(ctx.store, inst, ctx.today);
+        const number = el.dataset.number ? Number(el.dataset.number) : null;
+        if (inst) openPayInstallmentForm(ctx.store, inst, ctx.today, { number });
       }
     },
   },

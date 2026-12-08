@@ -1,13 +1,13 @@
 /**
  * Tela: Contas mensais (contas fixas recorrentes).
  */
-import { billsForMonth, billsSummary } from '../services/finance.js';
+import { billsForMonth, billsSummary } from '../services/finance.js?v=4.3';
 import {
   button, categoryIcon, categoryTag, dueText, emptyState, iconButton, money, pageHeader, progressBar, statCard, statusBadge,
 } from '../ui/components.js';
 import {
   deleteBill, openBillForm, openPayBillForm, unpayBill,
-} from '../ui/dialogs.js';
+} from '../ui/dialogs.js?v=4.3';
 import { icon } from '../ui/icons.js';
 import { escapeHtml, formatDate, monthLabel } from '../utils.js';
 
