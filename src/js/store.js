@@ -145,10 +145,38 @@ export function normalizeState(raw) {
   if (!isObj(raw)) throw new Error('Formato de dados não reconhecido.');
   const list = (v, fn) => (Array.isArray(v) ? v.map(fn).filter(Boolean) : []);
   const base = createEmptyState();
+  const transactions = list(raw.transactions, normalizeTransaction);
+  const bills = list(raw.bills, normalizeBill);
+
+  // Garante que toda conta mensal já paga tenha a saída vinculada descontando do saldo da conta
+  for (const bill of bills) {
+    for (const [mKey, p] of Object.entries(bill.payments)) {
+      const existing = transactions.find(
+        (t) => (p.transactionId && t.id === p.transactionId) || (t.billId === bill.id && t.billMonth === mKey),
+      );
+      if (existing) {
+        p.transactionId = existing.id;
+      } else if (p.amount > 0) {
+        const tx = normalizeTransaction({
+          id: uid(),
+          type: 'expense',
+          description: bill.name,
+          amount: p.amount,
+          category: bill.category,
+          date: p.date || `${mKey}-10`,
+          billId: bill.id,
+          billMonth: mKey,
+        });
+        transactions.push(tx);
+        p.transactionId = tx.id;
+      }
+    }
+  }
+
   return {
     version: SCHEMA_VERSION,
-    transactions: list(raw.transactions, normalizeTransaction),
-    bills: list(raw.bills, normalizeBill),
+    transactions,
+    bills,
     installments: list(raw.installments, normalizeInstallment),
     customCards: Array.isArray(raw.customCards)
       ? [...new Set(raw.customCards.map((c) => str(c)).filter(Boolean))]
@@ -305,23 +333,25 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
         });
       }),
 
-    payBill: (id, monthKeyValue, { amount, date: payDate, register = true } = {}) =>
+    payBill: (id, monthKeyValue, { amount, date: payDate } = {}) =>
       commit((s) => {
         const bill = findOrThrow(s.bills, id, 'Conta');
+        const prev = bill.payments[monthKeyValue];
+        if (prev?.transactionId) {
+          removeTx(s, (t) => t.id === prev.transactionId);
+        }
+        removeTx(s, (t) => t.billId === bill.id && t.billMonth === monthKeyValue);
         const value = Number.isFinite(amount) ? Math.abs(amount) : bill.amount;
         const when = payDate || todayISO();
-        let transactionId = null;
-        if (register) {
-          transactionId = createTx(s, {
-            type: 'expense',
-            description: bill.name,
-            amount: value,
-            category: bill.category,
-            date: when,
-            billId: bill.id,
-            billMonth: monthKeyValue,
-          }).id;
-        }
+        const transactionId = createTx(s, {
+          type: 'expense',
+          description: bill.name,
+          amount: value,
+          category: bill.category,
+          date: when,
+          billId: bill.id,
+          billMonth: monthKeyValue,
+        }).id;
         bill.payments[monthKeyValue] = { amount: value, date: when, transactionId };
       }),
 
@@ -330,8 +360,35 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
         const bill = findOrThrow(s.bills, id, 'Conta');
         const payment = bill.payments[monthKeyValue];
         if (!payment) return;
-        if (payment.transactionId) removeTx(s, (t) => t.id === payment.transactionId);
+        removeTx(
+          s,
+          (t) => (payment.transactionId && t.id === payment.transactionId) || (t.billId === bill.id && t.billMonth === monthKeyValue),
+        );
         delete bill.payments[monthKeyValue];
+      }),
+
+    /** Paga todas as contas mensais pendentes do mês informado, descontando do saldo da conta. */
+    payMonthBills: (monthKeyValue, { date: payDate } = {}) =>
+      commit((s) => {
+        const when = payDate || todayISO();
+        let paidCount = 0;
+        for (const bill of s.bills) {
+          if (!bill.active || bill.startMonth > monthKeyValue) continue;
+          if (bill.endMonth && monthKeyValue > bill.endMonth) continue;
+          if (bill.payments[monthKeyValue]) continue;
+          const transactionId = createTx(s, {
+            type: 'expense',
+            description: bill.name,
+            amount: bill.amount,
+            category: bill.category,
+            date: when,
+            billId: bill.id,
+            billMonth: monthKeyValue,
+          }).id;
+          bill.payments[monthKeyValue] = { amount: bill.amount, date: when, transactionId };
+          paidCount += 1;
+        }
+        return paidCount;
       }),
 
     /* ---------- Parcelamentos ---------- */
@@ -383,8 +440,8 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
         });
       }),
 
-    /** Paga a parcela do mês informado (ou uma parcela específica / próxima em aberto). */
-    payInstallment: (id, { date: payDate, register = true, month: targetMonth = null, number: targetNumber = null } = {}) =>
+    /** Paga a parcela do mês informado (ou uma parcela específica / próxima em aberto), descontando do saldo da conta. */
+    payInstallment: (id, { date: payDate, month: targetMonth = null, number: targetNumber = null } = {}) =>
       commit((s) => {
         const inst = findOrThrow(s.installments, id, 'Parcelamento');
         const paidList = Array.isArray(inst.paidNumbers)
@@ -404,18 +461,17 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
           }
         }
         if (!number || number < 1 || number > inst.totalInstallments || paidList.includes(number)) return;
-        if (register) {
-          createTx(s, {
-            type: 'expense',
-            description: `${inst.description} (${number}/${inst.totalInstallments})`,
-            amount: inst.installmentAmount,
-            category: inst.category,
-            paymentMethod: inst.card && inst.card !== 'sem-cartao' ? 'card' : 'cash',
-            date: payDate || todayISO(),
-            installmentId: inst.id,
-            installmentNumber: number,
-          });
-        }
+        removeTx(s, (t) => t.installmentId === inst.id && t.installmentNumber === number);
+        createTx(s, {
+          type: 'expense',
+          description: `${inst.description} (${number}/${inst.totalInstallments})`,
+          amount: inst.installmentAmount,
+          category: inst.category,
+          paymentMethod: inst.card && inst.card !== 'sem-cartao' ? 'card' : 'cash',
+          date: payDate || todayISO(),
+          installmentId: inst.id,
+          installmentNumber: number,
+        });
         paidList.push(number);
         inst.paidNumbers = [...new Set(paidList)].sort((a, b) => a - b);
         inst.paidInstallments = inst.paidNumbers.length;
@@ -443,8 +499,8 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
         inst.paidInstallments = inst.paidNumbers.length;
       }),
 
-    /** Paga todas as parcelas pendentes do mês selecionado ("Pagar conta do mês"). */
-    payMonthInstallments: (monthKeyValue, { date: payDate, register = true, cardKey = null } = {}) =>
+    /** Paga todas as parcelas pendentes do mês selecionado ("Pagar mensal"), descontando do saldo da conta. */
+    payMonthInstallments: (monthKeyValue, { date: payDate, cardKey = null } = {}) =>
       commit((s) => {
         const when = payDate || todayISO();
         let paidCount = 0;
@@ -456,18 +512,17 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
             ? [...inst.paidNumbers]
             : Array.from({ length: inst.paidInstallments }, (_, i) => i + 1);
           if (paidList.includes(number)) continue;
-          if (register) {
-            createTx(s, {
-              type: 'expense',
-              description: `${inst.description} (${number}/${inst.totalInstallments})`,
-              amount: inst.installmentAmount,
-              category: inst.category,
-              paymentMethod: inst.card && inst.card !== 'sem-cartao' ? 'card' : 'cash',
-              date: when,
-              installmentId: inst.id,
-              installmentNumber: number,
-            });
-          }
+          removeTx(s, (t) => t.installmentId === inst.id && t.installmentNumber === number);
+          createTx(s, {
+            type: 'expense',
+            description: `${inst.description} (${number}/${inst.totalInstallments})`,
+            amount: inst.installmentAmount,
+            category: inst.category,
+            paymentMethod: inst.card && inst.card !== 'sem-cartao' ? 'card' : 'cash',
+            date: when,
+            installmentId: inst.id,
+            installmentNumber: number,
+          });
           paidList.push(number);
           inst.paidNumbers = [...new Set(paidList)].sort((a, b) => a - b);
           inst.paidInstallments = inst.paidNumbers.length;
@@ -498,8 +553,8 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
         return undoneCount;
       }),
 
-    /** Marca como pagas todas as parcelas em aberto de um cartão no mês selecionado ("Cartão pago"). */
-    payCardMonth: (cardKey, monthKeyValue, { date: payDate, register = true } = {}) =>
+    /** Marca como pagas todas as parcelas em aberto de um cartão no mês selecionado ("Pagar cartão"), descontando do saldo da conta. */
+    payCardMonth: (cardKey, monthKeyValue, { date: payDate } = {}) =>
       commit((s) => {
         const when = payDate || todayISO();
         let paidCount = 0;
@@ -511,18 +566,17 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
             ? [...inst.paidNumbers]
             : Array.from({ length: inst.paidInstallments }, (_, i) => i + 1);
           if (paidList.includes(number)) continue;
-          if (register) {
-            createTx(s, {
-              type: 'expense',
-              description: `${inst.description} (${number}/${inst.totalInstallments})`,
-              amount: inst.installmentAmount,
-              category: inst.category,
-              paymentMethod: inst.card && inst.card !== 'sem-cartao' ? 'card' : 'cash',
-              date: when,
-              installmentId: inst.id,
-              installmentNumber: number,
-            });
-          }
+          removeTx(s, (t) => t.installmentId === inst.id && t.installmentNumber === number);
+          createTx(s, {
+            type: 'expense',
+            description: `${inst.description} (${number}/${inst.totalInstallments})`,
+            amount: inst.installmentAmount,
+            category: inst.category,
+            paymentMethod: inst.card && inst.card !== 'sem-cartao' ? 'card' : 'cash',
+            date: when,
+            installmentId: inst.id,
+            installmentNumber: number,
+          });
           paidList.push(number);
           inst.paidNumbers = [...new Set(paidList)].sort((a, b) => a - b);
           inst.paidInstallments = inst.paidNumbers.length;

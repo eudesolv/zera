@@ -4,11 +4,11 @@
 import { CATEGORIES } from '../config/categories.js';
 import {
   daysBetween, filterTransactions, groupByDate, isPendingFutureIncome, pendingFutureIncomes, summarize,
-} from '../services/finance.js?v=4.3';
+} from '../services/finance.js?v=4.4';
 import {
   button, categoryIcon, categoryTag, emptyState, iconButton, money, pageHeader, statusBadge, txMoney,
 } from '../ui/components.js';
-import { deleteTransaction, openTransactionForm } from '../ui/dialogs.js?v=4.3';
+import { deleteTransaction, openTransactionForm } from '../ui/dialogs.js?v=4.4';
 import { icon } from '../ui/icons.js';
 import { toast } from '../ui/toast.js';
 import { escapeHtml, formatDate, formatDayHeader, monthLabel, plural } from '../utils.js';

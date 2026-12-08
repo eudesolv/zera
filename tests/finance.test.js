@@ -7,6 +7,8 @@ import { createAuth, DEFAULT_ADMIN_USER } from '../src/js/services/auth.js';
 import { adminView } from '../src/js/views/auth.js';
 import { installmentsView } from '../src/js/views/installments.js';
 import {
+  accountBalance,
+  balanceUntil,
   monthSummary,
   filterTransactions,
   pendingFutureIncomes,
@@ -496,4 +498,92 @@ test('pagamento mensal nos parcelamentos: paga o mensal, não deixa nenhum parce
   decHtml = renderForMonth('2026-12', '2026-12-10');
   assert.match(decHtml, /Geladeira Inox/);
   assert.match(decHtml, /Microfone USB/);
+});
+
+test('qualquer pagamento (cartão, contas mensais, mensal, parcelas e antecipações) diminui o saldo da conta sem alterar o cofrinho', () => {
+  const store = createStore(memoryStorage());
+  const today = '2026-12-08';
+
+  // Saldo inicial na conta: R$ 5.000,00 | Cofrinho à parte: R$ 1.000,00
+  store.addTransaction({ type: 'income', description: 'Salário', amount: 500000, category: 'salario', date: '2026-12-05' });
+  store.addPiggyEntry({ type: 'deposit', description: 'Reserva separada', amount: 100000, date: '2026-12-05' });
+
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 500000);
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 100000);
+  assert.equal(totalAccountMoney(store.getState(), '2026-12', today), 600000);
+
+  // 1) Pagamento de conta mensal individual (R$ 150,00) — mesmo sem passar register, desconta obrigatoriamente
+  const luz = store.addBill({ name: 'Luz', amount: 15000, dueDay: 10, category: 'contas', startMonth: '2026-12' });
+  const agua = store.addBill({ name: 'Água', amount: 8000, dueDay: 12, category: 'contas', startMonth: '2026-12' });
+  const net = store.addBill({ name: 'Internet', amount: 12000, dueDay: 15, category: 'contas', startMonth: '2026-12' });
+
+  store.payBill(luz.id, '2026-12', { date: today, register: false });
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 485000);
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 100000); // cofrinho intacto
+
+  // 2) Pagamento em lote das demais contas mensais do mês (R$ 80 + R$ 120 = R$ 200,00)
+  assert.equal(store.payMonthBills('2026-12', { date: today }), 2);
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 465000);
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 100000);
+
+  // 3) Pagamento de cartão ("Pagar cartão") — Nubank em 2026-12 (R$ 400,00)
+  const tv = store.addInstallment({
+    description: 'Smart TV',
+    category: 'compras',
+    card: 'nubank',
+    installmentAmount: 40000,
+    totalInstallments: 2,
+    paidInstallments: 0,
+    firstMonth: '2026-12',
+    dueDay: 10,
+  });
+  const mesa = store.addInstallment({
+    description: 'Mesa',
+    category: 'moradia',
+    card: 'inter',
+    installmentAmount: 25000,
+    totalInstallments: 2,
+    paidInstallments: 0,
+    firstMonth: '2026-12',
+    dueDay: 15,
+  });
+
+  store.payCardMonth('nubank', '2026-12', { date: today, register: false });
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 425000);
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 100000);
+
+  // 4) Pagamento do restante do mensal de parcelamentos em 2026-12 (Mesa: R$ 250,00)
+  store.payMonthInstallments('2026-12', { date: today, register: false });
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 400000);
+
+  // 5) Pagamento antecipado de parcela do mês seguinte (2027-01, mesmo com data em 2027-01-10):
+  // deve diminuir imediatamente o saldo da conta no mês atual (2026-12)!
+  store.payInstallment(tv.id, { date: '2027-01-10', month: '2027-01' });
+  assert.equal(balanceUntil(store.getState(), '2026-12', today), 360000);
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 360000);
+  assert.equal(totalAccountMoney(store.getState(), '2026-12', today), 460000); // 3.600 saldo + 1.000 cofrinho
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 100000); // cofrinho permanece 100% à parte
+
+  // 6) Desfazer pagamentos devolve o valor ao saldo da conta sem tocar no cofrinho
+  store.undoInstallment(tv.id, { month: '2027-01' });
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 400000);
+  store.unpayBill( agua.id, '2026-12');
+  store.unpayBill(net.id, '2026-12');
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 420000);
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 100000);
+
+  // 7) Backup/estado antigo com conta paga sem transactionId passa a descontar do saldo ao carregar
+  store.replaceAll({
+    version: 1,
+    transactions: [{ id: 't1', type: 'income', description: 'Salário', amount: 200000, category: 'salario', date: '2026-12-01' }],
+    bills: [{
+      id: 'b1', name: 'Condomínio', amount: 50000, dueDay: 10, category: 'moradia', startMonth: '2026-12', active: true,
+      payments: { '2026-12': { amount: 50000, date: '2026-12-08', transactionId: null } },
+    }],
+    installments: [],
+    piggy: { goal: 0, entries: [{ id: 'p1', type: 'deposit', description: 'Cofrinho', amount: 30000, date: '2026-12-02' }] },
+  });
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 150000);
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 30000);
+  assert.equal(totalAccountMoney(store.getState(), '2026-12', today), 180000);
 });

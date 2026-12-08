@@ -2,11 +2,11 @@
  * Tela: Cofrinho — gestão de dinheiro guardado (entradas e saídas da reserva).
  * Soma no total geral de dinheiro em conta, sem aparecer no total de gastos.
  */
-import { piggySummary, sortPiggyEntries, totalAccountMoney } from '../services/finance.js?v=4.3';
+import { piggySummary, sortPiggyEntries, totalAccountMoney } from '../services/finance.js?v=4.4';
 import {
   button, emptyState, iconButton, money, pageHeader, progressBar, statCard,
 } from '../ui/components.js';
-import { deletePiggyEntry, openPiggyForm, openPiggyGoalForm } from '../ui/dialogs.js?v=4.3';
+import { deletePiggyEntry, openPiggyForm, openPiggyGoalForm } from '../ui/dialogs.js?v=4.4';
 import { icon } from '../ui/icons.js';
 import { escapeHtml, formatDate, monthLabel, plural } from '../utils.js';
 

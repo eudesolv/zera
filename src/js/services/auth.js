@@ -11,7 +11,7 @@
  *    - Salva usuários e dados diretamente no `storage` passado.
  */
 import { callRpc, isCloudConfigured } from '../config/supabase.js';
-import { LEGACY_STORAGE_KEY, storageKeyForUser } from '../store.js?v=4.3';
+import { LEGACY_STORAGE_KEY, storageKeyForUser } from '../store.js?v=4.4';
 import { uid } from '../utils.js';
 
 export const USERS_KEY = 'zera:users';

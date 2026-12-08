@@ -1,13 +1,13 @@
 /**
  * Tela: Contas mensais (contas fixas recorrentes).
  */
-import { billsForMonth, billsSummary } from '../services/finance.js?v=4.3';
+import { billsForMonth, billsSummary } from '../services/finance.js?v=4.4';
 import {
   button, categoryIcon, categoryTag, dueText, emptyState, iconButton, money, pageHeader, progressBar, statCard, statusBadge,
 } from '../ui/components.js';
 import {
-  deleteBill, openBillForm, openPayBillForm, unpayBill,
-} from '../ui/dialogs.js?v=4.3';
+  deleteBill, openBillForm, openPayBillForm, openPayMonthBillsForm, unpayBill,
+} from '../ui/dialogs.js?v=4.4';
 import { icon } from '../ui/icons.js';
 import { escapeHtml, formatDate, monthLabel } from '../utils.js';
 
@@ -62,8 +62,10 @@ export const billsView = {
     return `
       ${pageHeader({
         title: 'Contas mensais',
-        subtitle: `Situação de <strong>${monthLabel(ctx.month)}</strong>`,
-        actions: button('Nova conta', { action: 'new-bill', ic: 'plus' }),
+        subtitle: `Situação de <strong>${monthLabel(ctx.month)}</strong> • pagamentos descontam automaticamente do saldo da conta`,
+        actions: `
+          ${s.pending > 0 && s.count - s.paidCount > 1 ? button('Pagar contas do mês', { action: 'pay-month-bills', variant: 'success', ic: 'check' }) : ''}
+          ${button('Nova conta', { action: 'new-bill', ic: 'plus' })}`,
       })}
       <section class="stats stats--3">
         ${statCard({ label: 'Total do mês', icon: 'calendar', variant: 'primary', value: money(s.total), footer: `${s.count} conta(s)` })}
@@ -101,6 +103,7 @@ export const billsView = {
 
   actions: {
     'new-bill': (el, ctx) => openBillForm(ctx.store, { month: ctx.month }),
+    'pay-month-bills': (el, ctx) => openPayMonthBillsForm(ctx.store, ctx.month, ctx.today),
     pay: (el, ctx) => {
       const item = findItem(ctx, el.dataset.id);
       if (item) openPayBillForm(ctx.store, item, ctx.today);

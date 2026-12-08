@@ -6,7 +6,7 @@
 import { getCard } from '../config/cards.js';
 import {
   cardsSummaryForInstallments, installmentProjection, installmentsForMonth, installmentsSummary,
-} from '../services/finance.js?v=4.3';
+} from '../services/finance.js?v=4.4';
 import { barChart } from '../ui/charts.js';
 import {
   button, categoryIcon, categoryTag, dueText, emptyState, iconButton, money, pageHeader, progressBar, statCard, statusBadge,
@@ -14,7 +14,7 @@ import {
 import {
   deleteInstallment, openInstallmentForm, openPayCardForm, openPayInstallmentForm,
   openPayMonthInstallmentsForm, unpayMonthInstallmentsDialog,
-} from '../ui/dialogs.js?v=4.3';
+} from '../ui/dialogs.js?v=4.4';
 import { icon } from '../ui/icons.js';
 import { addMonths, escapeHtml, monthLabel, monthShort, plural, sum } from '../utils.js';
 
@@ -100,7 +100,8 @@ function renderMonthBillCard(s, nextInfo, ctx) {
 }
 
 function renderPendingCardsSection(pendingCards, ctx) {
-  if (pendingCards.length <= 1) return '';
+  const hasRealCard = pendingCards.some((c) => c.cardKey !== 'sem-cartao');
+  if (!hasRealCard && pendingCards.length <= 1) return '';
   const { month } = ctx;
 
   return `

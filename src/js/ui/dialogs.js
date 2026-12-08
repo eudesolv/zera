@@ -5,8 +5,8 @@
 import { cardOptions } from '../config/cards.js';
 import { categoryOptions } from '../config/categories.js';
 import {
-  installmentDueDate, installmentInfo, installmentsForMonth, isInstallmentParcelPaid,
-} from '../services/finance.js?v=4.3';
+  accountBalance, billsForMonth, installmentDueDate, installmentInfo, installmentsForMonth, isInstallmentParcelPaid,
+} from '../services/finance.js?v=4.4';
 import {
   addMonths, centsToInput, escapeHtml, formatDate, formatMoney, monthDiff, monthKey, monthLabel, monthShort, parseISODate, plural, toCents, todayISO, toISODate,
 } from '../utils.js';
@@ -41,6 +41,30 @@ const fillSelect = (select, options, selected) => {
   select.innerHTML = options
     .map((o) => `<option value="${escapeHtml(o.value)}" ${o.value === selected ? 'selected' : ''}>${escapeHtml(o.label)}</option>`)
     .join('');
+};
+
+const defaultPaymentDate = (targetMonth, fallbackDueDate, today = todayISO()) =>
+  targetMonth < today.slice(0, 7) ? fallbackDueDate : today;
+
+const renderBalanceImpact = (currentChecking, payAmount, extraHtml = '') => {
+  const after = currentChecking - payAmount;
+  return `
+    <div class="preview" data-balance-preview>
+      <div>
+        <span>Valor a pagar</span>
+        <strong class="money" data-pay-amount>${formatMoney(payAmount)}</strong>
+      </div>
+      <div>
+        <span>Saldo da conta</span>
+        <strong class="money">${formatMoney(currentChecking)}</strong>
+      </div>
+      <div>
+        <span>Saldo após pagar</span>
+        <strong class="money ${after < 0 ? 'money--expense' : ''}" data-balance-after>${formatMoney(after)}</strong>
+      </div>
+      ${extraHtml}
+    </div>
+    <p class="callout">${icon('wallet')}<span>Desconta automaticamente do <strong>saldo da conta</strong> (o cofrinho permanece à parte).</span></p>`;
 };
 
 /* ------------------------------------------------------------------ */
@@ -244,7 +268,8 @@ export function openBillForm(store, { bill = null, month = monthKey() } = {}) {
 
 export function openPayBillForm(store, item, today = todayISO()) {
   const { bill, month, dueDate } = item;
-  const defaultDate = today.slice(0, 7) === month ? today : dueDate;
+  const defaultDate = defaultPaymentDate(month, dueDate, today);
+  const currentChecking = accountBalance(store.getState(), null, today);
 
   openModal({
     title: `Pagar ${bill.name}`,
@@ -255,15 +280,60 @@ export function openPayBillForm(store, item, today = todayISO()) {
         field({ label: 'Valor pago', name: 'amount', type: 'money', value: centsToInput(bill.amount), attrs: 'autofocus' }),
         field({ label: 'Data do pagamento', name: 'date', type: 'date', value: defaultDate }),
       )}
-      ${field({ label: 'Registrar como saída nos lançamentos', name: 'register', type: 'checkbox', value: true, hint: 'Recomendado: assim o valor entra no saldo do mês.' })}
+      ${renderBalanceImpact(currentChecking, bill.amount)}
     `,
+    onOpen(form) {
+      const amountEl = form.elements.amount;
+      const payEl = form.querySelector('[data-pay-amount]');
+      const afterEl = form.querySelector('[data-balance-after]');
+      amountEl.addEventListener('input', () => {
+        const raw = toCents(amountEl.value);
+        const val = Number.isFinite(raw) && raw > 0 ? raw : 0;
+        const after = currentChecking - val;
+        if (payEl) payEl.textContent = formatMoney(val);
+        if (afterEl) {
+          afterEl.textContent = formatMoney(after);
+          afterEl.classList.toggle('money--expense', after < 0);
+        }
+      });
+    },
     onSubmit(data) {
       store.payBill(bill.id, month, {
         amount: requireMoney(data.amount),
         date: requireText(data.date, 'a data'),
-        register: data.register,
       });
-      toast(`${bill.name} marcada como paga.`);
+      toast(`${bill.name} paga e descontada do saldo da conta.`);
+    },
+  });
+}
+
+export function openPayMonthBillsForm(store, month, today = todayISO()) {
+  const pending = billsForMonth(store.getState(), month, today).filter((b) => !b.payment);
+  if (!pending.length) return;
+  const totalPending = pending.reduce((acc, x) => acc + x.amount, 0);
+  const defaultDate = defaultPaymentDate(month, `${month}-10`, today);
+  const currentChecking = accountBalance(store.getState(), null, today);
+
+  openModal({
+    title: `Pagar contas de ${monthLabel(month)}`,
+    subtitle: `${plural(pending.length, 'conta mensal', 'contas mensais')} em aberto neste mês`,
+    submitLabel: 'Confirmar pagamento',
+    body: `
+      ${renderBalanceImpact(currentChecking, totalPending, `<div><span>Contas incluídas</span><strong>${plural(pending.length, 'conta')}</strong></div>`)}
+      <ul class="month-pay-summary">
+        ${pending.map((x) => `
+          <li>
+            <span>${escapeHtml(x.bill.name)} <small class="muted">(dia ${x.bill.dueDay})</small></span>
+            <strong class="money">${formatMoney(x.amount)}</strong>
+          </li>`).join('')}
+      </ul>
+      ${field({ label: 'Data do pagamento', name: 'date', type: 'date', value: defaultDate, attrs: 'autofocus' })}
+    `,
+    onSubmit(data) {
+      store.payMonthBills(month, {
+        date: requireText(data.date, 'a data'),
+      });
+      toast(`Contas de ${monthLabel(month)} pagas e descontadas do saldo da conta!`);
     },
   });
 }
@@ -415,23 +485,15 @@ export function openPayMonthInstallmentsForm(store, month, today = todayISO()) {
   const pending = installmentsForMonth(store.getState(), month, today).filter((x) => !x.paid);
   if (!pending.length) return;
   const totalPending = pending.reduce((acc, x) => acc + x.amount, 0);
-  const defaultDate = today.slice(0, 7) === month ? today : `${month}-10`;
+  const defaultDate = defaultPaymentDate(month, `${month}-10`, today);
+  const currentChecking = accountBalance(store.getState(), null, today);
 
   openModal({
     title: `Pagar mensal de ${monthLabel(month)}`,
     subtitle: `${plural(pending.length, 'parcelamento')} em aberto neste mês`,
     submitLabel: 'Confirmar pagamento mensal',
     body: `
-      <div class="preview">
-        <div>
-          <span>Total mensal a pagar</span>
-          <strong class="money">${formatMoney(totalPending)}</strong>
-        </div>
-        <div>
-          <span>Parcelas incluídas</span>
-          <strong>${plural(pending.length, 'parcela')}</strong>
-        </div>
-      </div>
+      ${renderBalanceImpact(currentChecking, totalPending, `<div><span>Parcelas incluídas</span><strong>${plural(pending.length, 'parcela')}</strong></div>`)}
       <ul class="month-pay-summary">
         ${pending.map((x) => `
           <li>
@@ -440,19 +502,17 @@ export function openPayMonthInstallmentsForm(store, month, today = todayISO()) {
           </li>`).join('')}
       </ul>
       ${field({ label: 'Data do pagamento', name: 'date', type: 'date', value: defaultDate, attrs: 'autofocus' })}
-      ${field({ label: 'Registrar parcelas como saída nos lançamentos', name: 'register', type: 'checkbox', value: true, hint: 'Recomendado: assim o valor pago entra no saldo do mês.' })}
     `,
     onSubmit(data) {
       store.payMonthInstallments(month, {
         date: requireText(data.date, 'a data'),
-        register: data.register,
       });
       const nextMonth = addMonths(month, 1);
       const hasNext = installmentsForMonth(store.getState(), nextMonth, today).some((x) => !x.paid);
       toast(
         hasNext
-          ? `Mensal de ${monthLabel(month)} quitado! Próximas parcelas somente em ${monthShort(nextMonth)}.`
-          : `🎉 Mensal de ${monthLabel(month)} quitado! Nenhum parcelamento restante.`,
+          ? `Mensal de ${monthLabel(month)} quitado e descontado do saldo! Próximas parcelas somente em ${monthShort(nextMonth)}.`
+          : `🎉 Mensal de ${monthLabel(month)} quitado e descontado do saldo da conta!`,
       );
     },
   });
@@ -504,22 +564,22 @@ export async function unpayMonthInstallmentsDialog(store, month, today = todayIS
 
 export function openPayCardForm(store, cardGroup, month, today = todayISO()) {
   if (cardGroup.monthPending <= 0) return;
-  const defaultDate = today.slice(0, 7) === month ? today : `${month}-10`;
+  const defaultDate = defaultPaymentDate(month, `${month}-10`, today);
+  const currentChecking = accountBalance(store.getState(), null, today);
 
   openModal({
-    title: `Marcar ${cardGroup.card.label} como pago`,
+    title: `Pagar cartão ${cardGroup.card.label}`,
     subtitle: `Fatura de ${monthShort(month)}: ${formatMoney(cardGroup.monthPending)} • Total colocado no cartão: ${formatMoney(cardGroup.totalPlaced)}`,
-    submitLabel: 'Confirmar cartão pago',
+    submitLabel: 'Confirmar pagamento do cartão',
     body: `
+      ${renderBalanceImpact(currentChecking, cardGroup.monthPending)}
       ${field({ label: 'Data do pagamento', name: 'date', type: 'date', value: defaultDate, attrs: 'autofocus' })}
-      ${field({ label: 'Registrar parcelas como saída nos lançamentos', name: 'register', type: 'checkbox', value: true, hint: 'Recomendado: assim o valor pago entra no saldo do mês.' })}
     `,
     onSubmit(data) {
       store.payCardMonth(cardGroup.cardKey, month, {
         date: requireText(data.date, 'a data'),
-        register: data.register,
       });
-      toast(`${cardGroup.card.label} marcado como cartão pago!`);
+      toast(`Cartão ${cardGroup.card.label} pago e descontado do saldo da conta!`);
     },
   });
 }
@@ -527,7 +587,7 @@ export function openPayCardForm(store, cardGroup, month, today = todayISO()) {
 export async function unpayCardMonthDialog(store, cardGroup, month) {
   const ok = await confirmDialog({
     title: `Desfazer pagamento de ${cardGroup.card.label}?`,
-    message: `As parcelas de ${monthShort(month)} deste cartão voltarão a ficar em aberto e os lançamentos correspondentes serão removidos.`,
+    message: `As parcelas de ${monthShort(month)} deste cartão voltarão a ficar em aberto e o valor voltará ao saldo da conta.`,
     confirmLabel: 'Desfazer',
   });
   if (!ok) return;
@@ -543,24 +603,28 @@ export function openPayInstallmentForm(store, inst, today = todayISO(), { month 
   }
   const parcelDueDate = installmentDueDate(inst, parcelNumber);
   const parcelMonth = parcelDueDate.slice(0, 7);
-  const defaultDate = today.slice(0, 7) === parcelMonth ? today : parcelDueDate;
+  const defaultDate = defaultPaymentDate(parcelMonth, parcelDueDate, today);
+  const currentChecking = accountBalance(store.getState(), null, today);
 
   openModal({
     title: `Pagar parcela ${parcelNumber}/${info.total}`,
     subtitle: `${inst.description} • ${formatMoney(inst.installmentAmount)} • vencimento ${formatDate(parcelDueDate)}`,
     submitLabel: 'Confirmar pagamento',
     body: `
+      ${renderBalanceImpact(currentChecking, inst.installmentAmount)}
       ${field({ label: 'Data do pagamento', name: 'date', type: 'date', value: defaultDate, attrs: 'autofocus' })}
-      ${field({ label: 'Registrar como saída nos lançamentos', name: 'register', type: 'checkbox', value: true, hint: 'Recomendado: assim o valor entra no saldo do mês.' })}
     `,
     onSubmit(data) {
       store.payInstallment(inst.id, {
         date: requireText(data.date, 'a data'),
-        register: data.register,
         number: parcelNumber,
       });
       const remaining = info.remainingCount - 1;
-      toast(remaining === 0 ? `🎉 ${inst.description} quitado!` : `Parcela de ${monthShort(parcelMonth)} paga! Faltam ${remaining}.`);
+      toast(
+        remaining === 0
+          ? `🎉 ${inst.description} quitado e descontado do saldo da conta!`
+          : `Parcela de ${monthShort(parcelMonth)} paga e descontada do saldo! Faltam ${remaining}.`,
+      );
     },
   });
 }

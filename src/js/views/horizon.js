@@ -4,12 +4,12 @@
  * até o mês em que tudo termina, além de uma linha do tempo visual de cada item.
  */
 import { getCategory } from '../config/categories.js';
-import { obligationsTimeline } from '../services/finance.js?v=4.3';
+import { obligationsTimeline } from '../services/finance.js?v=4.4';
 import { areaRunwayChart } from '../ui/charts.js';
 import {
   button, categoryIcon, emptyState, money, pageHeader, statCard,
 } from '../ui/components.js';
-import { openBillForm, openInstallmentForm } from '../ui/dialogs.js?v=4.3';
+import { openBillForm, openInstallmentForm } from '../ui/dialogs.js?v=4.4';
 import { icon } from '../ui/icons.js';
 import {
   escapeHtml, monthDiff, monthLabel, monthShort, plural,

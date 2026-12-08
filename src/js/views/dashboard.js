@@ -2,15 +2,15 @@
  * Tela: Visão geral (dashboard).
  */
 import {
-  balanceUntil, billsForMonth, billsSummary, cardExpensesByCategory, cashExpensesByCategory,
+  accountBalance, balanceUntil, billsForMonth, billsSummary, cardExpensesByCategory, cashExpensesByCategory,
   installmentsSummary, isPendingFutureIncome, monthlySeries, monthSummary, obligationsTimeline,
   pendingFutureIncomeTotal, piggySummary, sortTransactions, totalAccountMoney, upcomingDues,
-} from '../services/finance.js?v=4.3';
+} from '../services/finance.js?v=4.4';
 import { areaRunwayChart, barChart, donutChart } from '../ui/charts.js';
 import {
   button, categoryIcon, dueText, emptyState, money, pageHeader, progressBar, statCard, statusBadge, txMoney,
 } from '../ui/components.js';
-import { openPayBillForm, openPayInstallmentForm, openPiggyForm, openTransactionForm } from '../ui/dialogs.js?v=4.3';
+import { openPayBillForm, openPayInstallmentForm, openPiggyForm, openTransactionForm } from '../ui/dialogs.js?v=4.4';
 import {
   escapeHtml, formatDate, formatMoney, monthLabel, monthShort, plural,
 } from '../utils.js';
@@ -81,6 +81,7 @@ export const dashboardView = {
     const { state, month, today } = ctx;
     const summary = monthSummary(state, month, today);
     const balance = balanceUntil(state, month, today);
+    const checkingAccount = accountBalance(state, month, today);
     const futureTotal = pendingFutureIncomeTotal(state, { today });
     const piggy = piggySummary(state, month);
     const totalMoney = totalAccountMoney(state, month, today);
@@ -117,8 +118,8 @@ export const dashboardView = {
           label: 'Total em conta', icon: 'wallet', variant: totalMoney >= 0 ? 'primary' : 'danger',
           value: money(totalMoney),
           footer: futureTotal > 0
-            ? `<span>Saldo: ${money(balance)} • Futuros: ${money(futureTotal)}</span><span>Cofrinho: ${money(piggy.balanceAtMonth)}</span>`
-            : `<span>Saldo livre: ${money(balance)}</span><span>Cofrinho: ${money(piggy.balanceAtMonth)}</span>`,
+            ? `<span>Saldo da conta: ${money(checkingAccount)} (livre: ${money(balance)})</span><span>Cofrinho (à parte): ${money(piggy.balanceAtMonth)}</span>`
+            : `<span>Saldo da conta: ${money(checkingAccount)}</span><span>Cofrinho (à parte): ${money(piggy.balanceAtMonth)}</span>`,
         })}
         ${statCard({
           label: 'Cofrinho (guardado)', icon: 'piggy', variant: 'income',

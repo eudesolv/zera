@@ -96,10 +96,18 @@ export function monthSummary(state, month, today = todayISO()) {
   };
 }
 
-/** Saldo disponível realizado de todos os lançamentos até o fim do mês informado (sem entradas futuras pendentes). */
+/**
+ * Saldo disponível realizado da conta (sem entradas futuras pendentes e sem cofrinho).
+ * No mês atual ou futuro, todo pagamento/saída já confirmado já desconta do saldo da conta.
+ */
 export function balanceUntil(state, month, today = todayISO()) {
+  const currentMonth = today.slice(0, 7);
   return sum(
-    state.transactions.filter((t) => t.date.slice(0, 7) <= month && !isPendingFutureIncome(t, today)),
+    state.transactions.filter((t) => {
+      if (isPendingFutureIncome(t, today)) return false;
+      if (t.date.slice(0, 7) <= month) return true;
+      return t.type === 'expense' && month >= currentMonth;
+    }),
     (t) => (t.type === 'income' ? t.amount : -t.amount),
   );
 }
@@ -151,10 +159,10 @@ export function piggySummary(state, month = null) {
 }
 
 /**
- * Total geral de dinheiro em conta:
- * soma o saldo realizado + todas as entradas agendadas ("Lançamentos futuros" já validados no total) + cofrinho.
+ * Saldo da conta (sem o cofrinho, que fica à parte):
+ * soma o saldo realizado dos lançamentos + entradas futuras já validadas, descontando todos os pagamentos.
  */
-export function totalAccountMoney(state, month = null, today = todayISO()) {
+export function accountBalance(state, month = null, today = todayISO()) {
   const checking = month
     ? balanceUntil(state, month, today)
     : sum(
@@ -162,8 +170,16 @@ export function totalAccountMoney(state, month = null, today = todayISO()) {
       (t) => (t.type === 'income' ? t.amount : -t.amount),
     );
   const futureValidated = pendingFutureIncomeTotal(state, { today });
+  return checking + futureValidated;
+}
+
+/**
+ * Total geral de dinheiro em conta:
+ * soma o saldo da conta (já com pagamentos descontados e futuros validados) + cofrinho (à parte).
+ */
+export function totalAccountMoney(state, month = null, today = todayISO()) {
   const piggy = month ? piggyBalanceUntil(state, month) : piggyBalanceUntil(state);
-  return checking + futureValidated + piggy;
+  return accountBalance(state, month, today) + piggy;
 }
 
 /** Totais de entradas/saídas dos últimos `count` meses terminando em `endMonth`. */
