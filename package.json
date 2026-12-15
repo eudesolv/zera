@@ -14,7 +14,7 @@
     "android:open": "npx cap open android"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "license": "MIT",
   "dependencies": {
