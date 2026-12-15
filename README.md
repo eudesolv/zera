@@ -16,8 +16,10 @@
 - **Parcelamentos**: acompanhamento completo de compras parceladas e financiamentos — veja quantas parcelas faltam, valor restante total e projeção dos próximos 12 meses.
 - **Cofrinho (`#/cofrinho`)**: seção dedicada para gerenciar depósitos e retiradas do dinheiro guardado (com meta opcional de reserva) — soma automaticamente no seu **Total em conta**, sem aparecer no total de gastos.
 - **Até onde acabam as contas (`#/horizonte`)**: gráfico de área mostrando a queda mês a mês das parcelas e contratos até o mês em que tudo zera ("Livre!"), além de barras de linha do tempo individuais mostrando quando cada conta termina.
-- **Privacidade, Nuvem e Backup**:
+- **Privacidade, Nuvem, Aparência e Backup**:
   - **Sincronizado na nuvem (Supabase)**: acesse a mesma conta pelo computador e pelo celular em tempo real, com senhas criptografadas (`bcrypt`) e Row Level Security (RLS) ativo no banco.
+  - **Personalização de cor e ícone**: em **Configurações → Aparência**, escolha a cor de destaque (predefinida ou personalizada) e o ícone do aplicativo (na versão Android, também atualiza o ícone na tela inicial do celular).
+  - **Aplicativo Android (APK)**: empacotado com Capacitor e compilado automaticamente via GitHub Actions para download em [Releases](https://github.com/eudesolv/zera/releases).
   - **Modo privacidade** (tecla `P`): borra todos os valores monetários na tela.
   - **Tema escuro e claro** com persistência automática.
   - **Exportação e importação** de backup completo em `.json` e exportação de lançamentos em `.csv` (compatível com Excel e Google Sheets).
@@ -98,6 +100,19 @@ Depois acesse **http://localhost:3000** no seu navegador.
 Qualquer servidor de arquivos estáticos funciona:
 - Extensão **Live Server** no VS Code;
 - Python: `python -m http.server 3000`.
+
+---
+
+## Versão Android (APK)
+
+O projeto usa **Capacitor** (`android/`) para empacotar exatamente o mesmo código web (conectado ao mesmo banco **Supabase**) em um APK nativo.
+
+- **Baixar APK pronto**: acesse a aba [**Releases**](https://github.com/eudesolv/zera/releases) do repositório e baixe o arquivo `Zera.apk` gerado automaticamente pelo workflow `.github/workflows/build-apk.yml`.
+- **Sincronizar alterações locais com o projeto Android**:
+
+```bash
+npm run android:sync
+```
 
 ---
 

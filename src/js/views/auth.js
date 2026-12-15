@@ -7,6 +7,7 @@ import { icon } from '../ui/icons.js';
 import { confirmDialog } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { escapeHtml } from '../utils.js';
+import { logoSvg } from '../ui/theme.js';
 
 let authMode = 'login'; // 'login' | 'register'
 let adminLoading = false;
@@ -18,8 +19,8 @@ export function renderAuthScreen(auth) {
     <div class="auth-screen">
       <div class="auth-card card">
         <div class="auth-brand">
-          <span class="brand__logo">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14L5 18h14"/></svg>
+          <span class="brand__logo" data-app-logo>
+            ${logoSvg()}
           </span>
           <div>
             <h1>Zera</h1>

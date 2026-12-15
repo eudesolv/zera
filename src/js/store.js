@@ -8,6 +8,9 @@
  * - Notifica os assinantes (a interface) a cada alteração.
  */
 import { PRESET_CARDS } from './config/cards.js';
+import {
+  DEFAULT_ACCENT, DEFAULT_ICON, normalizeAccent, normalizeIcon,
+} from './config/appearance.js';
 import { uid, todayISO, monthKey, monthDiff } from './utils.js';
 
 export const STORAGE_KEY = 'zera:data';
@@ -27,7 +30,7 @@ export const createEmptyState = () => ({
   installments: [],
   customCards: [],
   piggy: { goal: 0, entries: [] },
-  settings: { theme: 'dark', privacy: false },
+  settings: { theme: 'dark', privacy: false, accent: DEFAULT_ACCENT, appIcon: DEFAULT_ICON },
   updatedAt: null,
 });
 
@@ -188,6 +191,8 @@ export function normalizeState(raw) {
     settings: {
       theme: raw.settings?.theme === 'light' ? 'light' : base.settings.theme,
       privacy: raw.settings?.privacy === true,
+      accent: normalizeAccent(raw.settings?.accent),
+      appIcon: normalizeIcon(raw.settings?.appIcon),
     },
     updatedAt: str(raw.updatedAt) || null,
   };

@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 
 import { toCents, formatMoney, maskMoneyInput, centsToInput, addMonths, monthDiff, dueDateFor } from '../src/js/utils.js';
 import { createStore, storageKeyForUser } from '../src/js/store.js';
+import {
+  DEFAULT_ACCENT,
+  DEFAULT_ICON,
+  androidAliasName,
+  nearestPresetAccent,
+  resolveAccent,
+} from '../src/js/config/appearance.js';
 import { createAuth, DEFAULT_ADMIN_USER } from '../src/js/services/auth.js';
 import { adminView } from '../src/js/views/auth.js';
 import { installmentsView } from '../src/js/views/installments.js';
@@ -586,4 +593,31 @@ test('qualquer pagamento (cartão, contas mensais, mensal, parcelas e antecipaç
   assert.equal(accountBalance(store.getState(), '2026-12', today), 150000);
   assert.equal(piggySummary(store.getState(), '2026-12').balance, 30000);
   assert.equal(totalAccountMoney(store.getState(), '2026-12', today), 180000);
+});
+
+test('personalização de cor e ícone persiste no store e resolve variações Android', () => {
+  const store = createStore(memoryStorage());
+  assert.equal(store.getState().settings.accent, DEFAULT_ACCENT);
+  assert.equal(store.getState().settings.appIcon, DEFAULT_ICON);
+
+  store.updateSettings({ accent: 'verde', appIcon: 'cofrinho' });
+  assert.equal(store.getState().settings.accent, 'verde');
+  assert.equal(store.getState().settings.appIcon, 'cofrinho');
+  assert.equal(androidAliasName('cofrinho', 'verde'), 'ZeraIcon_cofrinho_verde');
+
+  // Cor personalizada em hex funciona na web e aproxima para o preset mais próximo no ícone Android
+  store.updateSettings({ accent: '#10B981', appIcon: 'diamante' });
+  const exported = JSON.parse(store.exportJSON());
+  store.replaceAll(exported);
+  assert.equal(store.getState().settings.accent, '#10b981');
+  assert.equal(store.getState().settings.appIcon, 'diamante');
+  assert.equal(resolveAccent('#10b981').custom, true);
+  assert.equal(nearestPresetAccent('#10b981'), 'verde');
+  assert.equal(androidAliasName('diamante', '#10b981'), 'ZeraIcon_diamante_verde');
+
+  // Valores inválidos voltam para o padrão
+  store.updateSettings({ accent: 'inexistente', appIcon: 'desconhecido' });
+  store.replaceAll(JSON.parse(store.exportJSON()));
+  assert.equal(store.getState().settings.accent, DEFAULT_ACCENT);
+  assert.equal(store.getState().settings.appIcon, DEFAULT_ICON);
 });

@@ -1,16 +1,29 @@
 /**
- * Tela: Configurações, backup e dados.
+ * Tela: Configurações, aparência, backup e dados.
  */
+import {
+  ACCENTS,
+  APP_ICONS,
+  DEFAULT_ACCENT,
+  DEFAULT_ICON,
+  iconGlyphSvg,
+  isHexColor,
+  normalizeAccent,
+  normalizeIcon,
+  resolveAccent,
+} from '../config/appearance.js';
 import { getCategory } from '../config/categories.js';
+import { canChangeLauncherIcon, saveTextFile } from '../platform.js';
 import { sortTransactions } from '../services/finance.js?v=4.4';
 import { button, pageHeader } from '../ui/components.js';
 import { field } from '../ui/forms.js';
 import { icon } from '../ui/icons.js';
 import { confirmDialog, openModal } from '../ui/modal.js';
+import { logoSvg } from '../ui/theme.js';
 import { toast } from '../ui/toast.js';
-import { downloadFile, escapeHtml, todayISO } from '../utils.js';
+import { escapeHtml, todayISO } from '../utils.js';
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.1.0';
 
 function toCSV(transactions) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -39,6 +52,79 @@ function settingRow({ ic, title, text, control }) {
 const toggle = (action, on, label) => `
   <button type="button" class="switch ${on ? 'is-on' : ''}" role="switch" aria-checked="${on}" aria-label="${label}" data-action="${action}"><span></span></button>`;
 
+function renderAppearanceCard(settings) {
+  const activeAccent = normalizeAccent(settings.accent);
+  const activeIcon = normalizeIcon(settings.appIcon);
+  const resolved = resolveAccent(activeAccent);
+  const isCustomColor = isHexColor(activeAccent);
+  const isDefault = activeAccent === DEFAULT_ACCENT && activeIcon === DEFAULT_ICON;
+  const nativeIcon = canChangeLauncherIcon();
+
+  const swatches = ACCENTS.map((a) => {
+    const selected = activeAccent === a.id;
+    return `
+      <button type="button"
+        class="color-swatch ${selected ? 'is-selected' : ''}"
+        style="--swatch:${a.primary};--swatch-grad:linear-gradient(135deg, ${a.grad[0]} 0%, ${a.grad[1]} 50%, ${a.grad[2]} 100%)"
+        data-action="set-accent"
+        data-accent="${a.id}"
+        title="${a.label}"
+        aria-label="Cor ${a.label}"
+        aria-pressed="${selected}">
+        ${selected ? icon('check') : ''}
+      </button>`;
+  }).join('');
+
+  const iconChoices = APP_ICONS.map((ic) => {
+    const selected = activeIcon === ic.id;
+    return `
+      <button type="button"
+        class="icon-choice ${selected ? 'is-selected' : ''}"
+        data-action="set-app-icon"
+        data-icon-id="${ic.id}"
+        aria-label="Ícone ${ic.label}"
+        aria-pressed="${selected}">
+        <span class="icon-choice__badge">${iconGlyphSvg(ic.id, { strokeWidth: 2.5 })}</span>
+        <span class="icon-choice__label">${ic.label}</span>
+      </button>`;
+  }).join('');
+
+  return `
+    <article class="card">
+      <header class="card__header">
+        <div>
+          <h2 class="card__title">Aparência</h2>
+          <p class="card__subtitle">Personalize a cor de destaque e o ícone do aplicativo${nativeIcon ? ' (também atualiza o ícone na tela inicial do celular)' : ''}.</p>
+        </div>
+        ${!isDefault ? button('Restaurar padrão', { action: 'reset-appearance', variant: 'ghost' }) : ''}
+      </header>
+
+      <div class="appearance-block">
+        <div class="appearance-block__head">
+          <strong>Cor de destaque</strong>
+          <span class="muted">${escapeHtml(resolved.label)}${isCustomColor ? ` (${activeAccent})` : ''}</span>
+        </div>
+        <div class="color-swatches">
+          ${swatches}
+          <label class="color-swatch color-swatch--custom ${isCustomColor ? 'is-selected' : ''}"
+            style="--swatch:${resolved.primary}"
+            title="Escolher cor personalizada">
+            <input type="color" value="${resolved.primary}" data-change-action="pick-custom-accent" aria-label="Escolher cor personalizada">
+            <span class="color-swatch__plus">${isCustomColor ? icon('check') : icon('plus')}</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="appearance-block">
+        <div class="appearance-block__head">
+          <strong>Ícone do aplicativo</strong>
+          <span class="muted">${nativeIcon ? 'Na tela inicial, a troca aplica ao sair do app' : 'Exibido no menu, login e aba do navegador'}</span>
+        </div>
+        <div class="icon-choices">${iconChoices}</div>
+      </div>
+    </article>`;
+}
+
 export const settingsView = {
   id: 'config',
   title: 'Configurações',
@@ -47,9 +133,8 @@ export const settingsView = {
   render(ctx) {
     const { state } = ctx;
     const authCtx = ctx.auth.getContext();
-    const updated = state.updatedAt ? new Date(state.updatedAt).toLocaleString('pt-BR') : 'nunca';
     return `
-      ${pageHeader({ title: 'Configurações', subtitle: 'Sua conta, preferências, backup e gerenciamento dos dados' })}
+      ${pageHeader({ title: 'Configurações', subtitle: 'Sua conta, aparência, backup e gerenciamento dos dados' })}
 
       <article class="card">
         <header class="card__header"><div><h2 class="card__title">Minha conta</h2><p class="card__subtitle">Logado como <strong>${escapeHtml(authCtx.user?.name ?? '')}</strong> (@${escapeHtml(authCtx.user?.username ?? '')})</p></div></header>
@@ -68,7 +153,7 @@ export const settingsView = {
         ${settingRow({
           ic: 'logOut',
           title: 'Trocar de conta / Sair',
-          text: 'Encerra a sessão salva neste navegador e volta para a tela de login.',
+          text: 'Encerra a sessão salva e volta para a tela de login.',
           control: button('Sair da conta', { action: 'logout', variant: 'ghost', ic: 'logOut' }),
         })}
       </article>
@@ -79,9 +164,11 @@ export const settingsView = {
         ${settingRow({ ic: 'eyeOff', title: 'Modo privacidade', text: 'Borra os valores na tela (útil em locais públicos). Atalho: tecla P.', control: toggle('toggle-privacy', state.settings.privacy, 'Modo privacidade') })}
       </article>
 
+      ${renderAppearanceCard(state.settings)}
+
       <article class="card">
-        <header class="card__header"><div><h2 class="card__title">Backup e exportação</h2><p class="card__subtitle">Seus dados são sincronizados automaticamente na nuvem (Supabase), e você também pode baixar cópias locais.</p></div></header>
-        ${settingRow({ ic: 'download', title: 'Exportar backup (JSON)', text: 'Baixa um arquivo com todos os seus dados.', control: button('Exportar', { action: 'export-json', variant: 'ghost' }) })}
+        <header class="card__header"><div><h2 class="card__title">Backup e exportação</h2><p class="card__subtitle">Seus dados são sincronizados automaticamente na nuvem (Supabase), e você também pode salvar cópias locais.</p></div></header>
+        ${settingRow({ ic: 'download', title: 'Exportar backup (JSON)', text: 'Salva ou compartilha um arquivo com todos os seus dados.', control: button('Exportar', { action: 'export-json', variant: 'ghost' }) })}
         ${settingRow({ ic: 'upload', title: 'Importar backup', text: 'Restaura um arquivo exportado anteriormente. Substitui os dados atuais.', control: `${button('Importar', { action: 'import-json', variant: 'ghost' })}<input type="file" accept="application/json,.json" id="import-file" hidden>` })}
         ${settingRow({ ic: 'file', title: 'Exportar lançamentos (CSV)', text: 'Planilha compatível com Excel e Google Sheets.', control: button('Exportar CSV', { action: 'export-csv', variant: 'ghost' }) })}
       </article>
@@ -98,7 +185,7 @@ export const settingsView = {
         ${settingRow({ ic: 'trash', title: 'Apagar todos os dados', text: 'Remove permanentemente lançamentos, contas e parcelamentos.', control: button('Apagar tudo', { action: 'reset', variant: 'danger' }) })}
       </article>
 
-      <p class="about">${icon('logo')} Zera v${APP_VERSION} • Sincronizado na nuvem entre computador e celular.</p>`;
+      <p class="about"><span class="about__logo" data-app-logo>${logoSvg(state.settings.appIcon)}</span> Zera v${APP_VERSION} • Sincronizado na nuvem entre computador e celular.</p>`;
   },
 
   actions: {
@@ -135,14 +222,41 @@ export const settingsView = {
     },
     'toggle-theme': (el, ctx) => ctx.store.updateSettings({ theme: ctx.state.settings.theme === 'dark' ? 'light' : 'dark' }),
     'toggle-privacy': (el, ctx) => ctx.store.updateSettings({ privacy: !ctx.state.settings.privacy }),
-    'export-json': (el, ctx) => {
-      downloadFile(`zera-backup-${todayISO()}.json`, ctx.store.exportJSON());
-      toast('Backup exportado.');
+    'set-accent': (el, ctx) => {
+      ctx.store.updateSettings({ accent: normalizeAccent(el.dataset.accent) });
     },
-    'export-csv': (el, ctx) => {
+    'pick-custom-accent': (el, ctx) => {
+      ctx.store.updateSettings({ accent: normalizeAccent(el.value) });
+    },
+    'set-app-icon': (el, ctx) => {
+      ctx.store.updateSettings({ appIcon: normalizeIcon(el.dataset.iconId) });
+      if (canChangeLauncherIcon()) {
+        toast('Ícone atualizado! Na tela inicial ele muda ao sair do app.', { type: 'info' });
+      }
+    },
+    'reset-appearance': (el, ctx) => {
+      ctx.store.updateSettings({ accent: DEFAULT_ACCENT, appIcon: DEFAULT_ICON });
+      toast('Aparência padrão restaurada.');
+    },
+    'export-json': async (el, ctx) => {
+      try {
+        const mode = await saveTextFile(`zera-backup-${todayISO()}.json`, ctx.store.exportJSON());
+        if (mode === 'downloaded') toast('Backup exportado.');
+        else if (mode === 'shared') toast('Backup pronto para salvar ou enviar.');
+      } catch (err) {
+        toast(`Não foi possível exportar: ${err.message}`, { type: 'error' });
+      }
+    },
+    'export-csv': async (el, ctx) => {
       if (!ctx.state.transactions.length) return toast('Não há lançamentos para exportar.', { type: 'info' });
-      downloadFile(`zera-lancamentos-${todayISO()}.csv`, toCSV(ctx.state.transactions), 'text/csv;charset=utf-8');
-      return toast('CSV exportado.');
+      try {
+        const mode = await saveTextFile(`zera-lancamentos-${todayISO()}.csv`, toCSV(ctx.state.transactions), 'text/csv;charset=utf-8');
+        if (mode === 'downloaded') toast('CSV exportado.');
+        else if (mode === 'shared') toast('Planilha pronta para salvar ou enviar.');
+      } catch (err) {
+        toast(`Não foi possível exportar: ${err.message}`, { type: 'error' });
+      }
+      return undefined;
     },
     'import-json': (el, ctx, root) => {
       const input = root.querySelector('#import-file');

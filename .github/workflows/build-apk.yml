@@ -1,0 +1,93 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Gerar APK Android
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar dependências e rodar testes
+        run: |
+          npm ci
+          npm test
+
+      - name: Sincronizar arquivos web e ícones com Android
+        run: npm run android:sync
+
+      - name: Preparar assinatura do APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS_PATH="$RUNNER_TEMP/zera-release.keystore"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+            echo "ZERA_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+            echo "ZERA_KEYSTORE_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+            echo "ZERA_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ZERA_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v -keystore "$KS_PATH" \
+              -alias zera -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass zera-ci-keystore -keypass zera-ci-keystore \
+              -dname "CN=Zera, OU=Mobile, O=Zera, L=Brasil, C=BR"
+            echo "ZERA_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+            echo "ZERA_KEYSTORE_PASSWORD=zera-ci-keystore" >> "$GITHUB_ENV"
+            echo "ZERA_KEY_ALIAS=zera" >> "$GITHUB_ENV"
+            echo "ZERA_KEY_PASSWORD=zera-ci-keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: Compilar APK de Release
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../Zera.apk
+
+      - name: Salvar APK como artefato do workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zera-APK
+          path: Zera.apk
+
+      - name: Publicar APK na Release do GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Zera {0}', github.ref_name) || 'Zera Android (Última versão)' }}
+          body: |
+            APK Android do **Zera** conectado ao mesmo banco de dados Supabase da versão web.
+
+            - Baixe o arquivo **Zera.apk** abaixo e instale no seu Android.
+            - Personalize a cor de destaque e o ícone do aplicativo em **Configurações → Aparência**.
+          files: Zera.apk
+          make_latest: true

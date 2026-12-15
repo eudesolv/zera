@@ -5,11 +5,13 @@
  * seletor de mês, tema e atalhos de teclado.
  */
 import { buildSampleData } from './data/sample.js';
+import { setupBackButton, syncSystemBars } from './platform.js';
 import { createAuth } from './services/auth.js?v=4.4';
 import { createStore, storageKeyForUser } from './store.js?v=4.4';
 import { openTransactionForm } from './ui/dialogs.js?v=4.4';
 import { icon } from './ui/icons.js';
 import { confirmDialog } from './ui/modal.js';
+import { applyAppearance, cachedAppearance } from './ui/theme.js';
 import { toast } from './ui/toast.js';
 import {
   addMonths, escapeHtml, monthKey, monthLabel, todayISO,
@@ -145,11 +147,14 @@ function context() {
 /* Renderização                                                        */
 /* ------------------------------------------------------------------ */
 
-function applySettings({ theme, privacy }) {
+function applySettings(settings) {
+  const { theme, privacy } = settings;
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.classList.toggle('privacy', privacy);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b0d17' : '#f5f6fb');
+  applyAppearance(settings);
+  syncSystemBars(theme);
   document.querySelectorAll('[data-action="toggle-theme"].icon-btn').forEach((b) => {
     b.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
     b.title = theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro';
@@ -196,6 +201,7 @@ function render() {
   const authCtx = auth.getContext();
 
   if (!authCtx.authenticated) {
+    applyAppearance(cachedAppearance());
     appShell.hidden = true;
     authHost.hidden = false;
     document.title = 'Entrar • Zera';
@@ -251,6 +257,12 @@ viewEl.addEventListener('input', (e) => {
   if (el) currentView().onFilter?.(el, context(), viewEl);
 });
 
+viewEl.addEventListener('change', (e) => {
+  const el = e.target.closest('[data-change-action]');
+  if (!el) return;
+  currentView().actions?.[el.dataset.changeAction]?.(el, context(), viewEl, e);
+});
+
 document.addEventListener('keydown', (e) => {
   if (!auth.getContext().authenticated) return;
   const typing = e.target.closest('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]');
@@ -274,6 +286,7 @@ window.addEventListener('hashchange', () => {
   document.querySelector('.main')?.scrollTo({ top: 0 });
 });
 
+setupBackButton();
 store.subscribe((_state, meta) => {
   render();
   if (!meta?.remote) scheduleCloudPush();
