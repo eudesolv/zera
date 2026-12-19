@@ -12,7 +12,9 @@ import {
 } from '../src/js/config/appearance.js';
 import { createAuth, DEFAULT_ADMIN_USER } from '../src/js/services/auth.js';
 import { adminView } from '../src/js/views/auth.js';
+import { dashboardView } from '../src/js/views/dashboard.js';
 import { installmentsView } from '../src/js/views/installments.js';
+import { piggyView } from '../src/js/views/piggy.js';
 import {
   accountBalance,
   balanceUntil,
@@ -620,4 +622,65 @@ test('personalização de cor e ícone persiste no store e resolve variações A
   store.replaceAll(JSON.parse(store.exportJSON()));
   assert.equal(store.getState().settings.accent, DEFAULT_ACCENT);
   assert.equal(store.getState().settings.appIcon, DEFAULT_ICON);
+});
+
+test('transferência do saldo da conta para o cofrinho desconta do saldo sem contar como gasto', () => {
+  const store = createStore(memoryStorage());
+  const today = '2026-12-19';
+
+  // Sem saldo na conta: botão de transferir do saldo não aparece e tentativa de transferir falha
+  const emptyPiggyHtml = piggyView.render({ state: store.getState(), today });
+  assert.doesNotMatch(emptyPiggyHtml, /data-action="transfer-from-balance"/);
+  assert.throws(() => store.transferToPiggy({ amount: 10000, date: today }, today), /insuficiente/i);
+
+  // Entra R$ 2.500,00 de salário na conta
+  store.addTransaction({ type: 'income', description: 'Salário', amount: 250000, category: 'salario', date: '2026-12-05' });
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 250000);
+
+  // Com saldo disponível: botão aparece tanto no cofrinho quanto no dashboard
+  const piggyHtmlWithBalance = piggyView.render({ state: store.getState(), today });
+  assert.match(piggyHtmlWithBalance, /data-action="transfer-from-balance"/);
+  const dashHtmlWithBalance = dashboardView.render({ state: store.getState(), month: '2026-12', today });
+  assert.match(dashHtmlWithBalance, /data-action="transfer-to-piggy"/);
+
+  // Não permite transferir mais do que o saldo disponível
+  assert.throws(() => store.transferToPiggy({ amount: 300000, date: today }, today), /insuficiente/i);
+
+  // Transfere R$ 800,00 do saldo da conta para o cofrinho
+  const { entry, transaction } = store.transferToPiggy({
+    description: 'Reserva de emergência',
+    amount: 80000,
+    date: today,
+    notes: 'Transferência mensal',
+  }, today);
+
+  assert.equal(entry.source, 'balance');
+  assert.equal(entry.transactionId, transaction.id);
+  assert.equal(transaction.piggyEntryId, entry.id);
+
+  // Saldo da conta cai para R$ 1.700,00 e cofrinho sobe para R$ 800,00; total em conta continua R$ 2.500,00
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 170000);
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 80000);
+  assert.equal(totalAccountMoney(store.getState(), '2026-12', today), 250000);
+
+  // Não entra nos gastos do mês nem no gráfico de categorias
+  assert.equal(monthSummary(store.getState(), '2026-12', today).expense, 0);
+  assert.equal(cashExpensesByCategory(store.getState(), '2026-12').length, 0);
+
+  // Exportar/importar (backup ou sync) preserva o vínculo sem virar gasto
+  store.replaceAll(JSON.parse(store.exportJSON()));
+  assert.equal(monthSummary(store.getState(), '2026-12', today).expense, 0);
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 170000);
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 80000);
+
+  // Editar valor no cofrinho atualiza também o saldo da conta
+  store.updatePiggyEntry(entry.id, { amount: 100000 });
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 150000);
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 100000);
+
+  // Excluir a movimentação no cofrinho devolve o valor para o saldo da conta
+  store.deletePiggyEntry(entry.id);
+  assert.equal(accountBalance(store.getState(), '2026-12', today), 250000);
+  assert.equal(piggySummary(store.getState(), '2026-12').balance, 0);
+  assert.equal(store.getState().transactions.some((t) => t.id === transaction.id), false);
 });

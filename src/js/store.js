@@ -11,6 +11,7 @@ import { PRESET_CARDS } from './config/cards.js';
 import {
   DEFAULT_ACCENT, DEFAULT_ICON, normalizeAccent, normalizeIcon,
 } from './config/appearance.js';
+import { accountBalance } from './services/finance.js?v=4.4';
 import { uid, todayISO, monthKey, monthDiff } from './utils.js';
 
 export const STORAGE_KEY = 'zera:data';
@@ -68,6 +69,9 @@ export function normalizeTransaction(raw) {
   if (str(raw.installmentId)) {
     t.installmentId = raw.installmentId;
     t.installmentNumber = Math.max(1, int(raw.installmentNumber, 1));
+  }
+  if (str(raw.piggyEntryId)) {
+    t.piggyEntryId = str(raw.piggyEntryId);
   }
   return t;
 }
@@ -132,7 +136,7 @@ export function normalizeInstallment(raw) {
 
 export function normalizePiggyEntry(raw) {
   if (!isObj(raw)) return null;
-  return {
+  const entry = {
     id: str(raw.id) || uid(),
     type: raw.type === 'withdraw' ? 'withdraw' : 'deposit',
     description: str(raw.description) || (raw.type === 'withdraw' ? 'Resgate do cofrinho' : 'Depósito no cofrinho'),
@@ -141,6 +145,9 @@ export function normalizePiggyEntry(raw) {
     notes: str(raw.notes),
     createdAt: str(raw.createdAt) || new Date().toISOString(),
   };
+  if (raw.source === 'balance') entry.source = 'balance';
+  if (str(raw.transactionId)) entry.transactionId = str(raw.transactionId);
+  return entry;
 }
 
 /** Valida e completa um objeto de dados (usado ao carregar e ao importar backup). */
@@ -284,6 +291,18 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
           const payment = s.bills.find((b) => b.id === tx.billId)?.payments[tx.billMonth];
           if (payment?.transactionId === id) Object.assign(payment, { amount: tx.amount, date: tx.date });
         }
+        // mantém a transferência vinculada ao cofrinho em sincronia
+        if (tx.piggyEntryId) {
+          const entry = s.piggy.entries.find((e) => e.id === tx.piggyEntryId);
+          if (entry) {
+            Object.assign(entry, {
+              description: tx.description,
+              amount: tx.amount,
+              date: tx.date,
+              notes: tx.notes,
+            });
+          }
+        }
         return tx;
       }),
 
@@ -307,6 +326,9 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
               inst.paidInstallments = inst.paidNumbers.length;
             }
           }
+        }
+        if (tx.piggyEntryId) {
+          s.piggy.entries = s.piggy.entries.filter((e) => e.id !== tx.piggyEntryId && e.transactionId !== id);
         }
       }),
 
@@ -616,16 +638,78 @@ export function createStore(storage = null, initialKey = STORAGE_KEY) {
         return entry;
       }),
 
+    /** Transfere dinheiro disponível do saldo da conta diretamente para o cofrinho (sem contar como gasto). */
+    transferToPiggy: (data, today = todayISO()) =>
+      commit((s) => {
+        const amount = Math.abs(int(data?.amount));
+        if (amount <= 0) throw new Error('Informe um valor válido maior que zero.');
+        const available = accountBalance(s, null, today);
+        if (available <= 0 || amount > available) {
+          throw new Error('Saldo disponível na conta insuficiente para esta transferência.');
+        }
+        const entryId = uid();
+        const now = new Date().toISOString();
+        const description = str(data?.description) || 'Transferência do saldo para o cofrinho';
+        const tx = createTx(s, {
+          type: 'expense',
+          description,
+          amount,
+          category: 'outros',
+          paymentMethod: 'cash',
+          date: date(data?.date, today),
+          notes: data?.notes,
+          piggyEntryId: entryId,
+        });
+        const entry = normalizePiggyEntry({
+          id: entryId,
+          type: 'deposit',
+          description,
+          amount,
+          date: tx.date,
+          notes: tx.notes,
+          source: 'balance',
+          transactionId: tx.id,
+          createdAt: now,
+        });
+        s.piggy.entries.push(entry);
+        return { entry, transaction: tx };
+      }),
+
     updatePiggyEntry: (id, data) =>
       commit((s) => {
         const entry = findOrThrow(s.piggy.entries, id, 'Movimentação do cofrinho');
-        Object.assign(entry, normalizePiggyEntry({ ...entry, ...data, id }));
+        const next = normalizePiggyEntry({ ...entry, ...data, id });
+        if (entry.transactionId) {
+          const tx = s.transactions.find((t) => t.id === entry.transactionId || t.piggyEntryId === id);
+          if (tx) {
+            if (next.type === 'withdraw') {
+              throw new Error('Não é possível converter uma transferência do saldo em retirada. Exclua e crie uma nova.');
+            }
+            const availableWithCurrent = accountBalance(s, null, todayISO()) + tx.amount;
+            if (next.amount > availableWithCurrent) {
+              throw new Error('Saldo disponível na conta insuficiente para este valor.');
+            }
+            Object.assign(tx, {
+              description: next.description,
+              amount: next.amount,
+              date: next.date,
+              notes: next.notes,
+            });
+          }
+        }
+        Object.assign(entry, next);
         return entry;
       }),
 
     deletePiggyEntry: (id) =>
       commit((s) => {
+        const entry = s.piggy.entries.find((e) => e.id === id);
         s.piggy.entries = s.piggy.entries.filter((e) => e.id !== id);
+        if (entry?.transactionId) {
+          removeTx(s, (t) => t.id === entry.transactionId || t.piggyEntryId === id);
+        } else {
+          removeTx(s, (t) => t.piggyEntryId === id);
+        }
       }),
 
     setPiggyGoal: (goalCents) =>

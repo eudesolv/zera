@@ -2,7 +2,7 @@
  * Tela: Cofrinho — gestão de dinheiro guardado (entradas e saídas da reserva).
  * Soma no total geral de dinheiro em conta, sem aparecer no total de gastos.
  */
-import { piggySummary, sortPiggyEntries, totalAccountMoney } from '../services/finance.js?v=4.4';
+import { accountBalance, piggySummary, sortPiggyEntries, totalAccountMoney } from '../services/finance.js?v=4.4';
 import {
   button, emptyState, iconButton, money, pageHeader, progressBar, statCard,
 } from '../ui/components.js';
@@ -20,7 +20,8 @@ export const piggyView = {
   render(ctx) {
     const { state } = ctx;
     const p = piggySummary(state);
-    const totalInAccount = totalAccountMoney(state);
+    const checkingBalance = accountBalance(state, null, ctx.today);
+    const totalInAccount = totalAccountMoney(state, null, ctx.today);
     const allEntries = sortPiggyEntries(state.piggy?.entries ?? []);
     const shown = allEntries.filter((e) => filterType === 'all' || e.type === filterType);
 
@@ -45,7 +46,9 @@ export const piggyView = {
         icon: 'piggy',
         title: 'Seu cofrinho ainda está vazio',
         text: 'Guarde valores aqui e gerencie depósitos e retiradas. Tudo soma no seu dinheiro total em conta, sem contar como gasto do mês.',
-        actions: button('Guardar primeiro valor', { action: 'deposit', ic: 'plus' }),
+        actions: checkingBalance > 0
+          ? `${button('Transferir do saldo', { action: 'transfer-from-balance', variant: 'primary', ic: 'piggy' })} ${button('Guardar primeiro valor', { action: 'deposit', variant: 'ghost', ic: 'plus' })}`
+          : button('Guardar primeiro valor', { action: 'deposit', ic: 'plus' }),
       })
       : !shown.length
         ? emptyState({
@@ -60,7 +63,7 @@ export const piggyView = {
               <span class="cat-icon" style="--cat:${isDeposit ? '#22c55e' : '#f59e0b'}">${icon(isDeposit ? 'arrowUp' : 'arrowDown')}</span>
               <div class="list-item__main">
                 <strong>${escapeHtml(e.description)}</strong>
-                <span class="muted">${isDeposit ? 'Entrada no cofrinho' : 'Saída do cofrinho'} • ${formatDate(e.date)}${e.notes ? ` • ${escapeHtml(e.notes)}` : ''}</span>
+                <span class="muted">${e.source === 'balance' ? 'Transferência do saldo' : (isDeposit ? 'Entrada no cofrinho' : 'Saída do cofrinho')} • ${formatDate(e.date)}${e.notes ? ` • ${escapeHtml(e.notes)}` : ''}</span>
               </div>
               <div class="list-item__end">
                 ${money(isDeposit ? e.amount : -e.amount, { sign: true, type: isDeposit ? 'income' : 'expense' })}
@@ -78,6 +81,7 @@ export const piggyView = {
         subtitle: 'Gerencie entradas e saídas do dinheiro guardado (soma no total em conta, sem entrar nos gastos)',
         actions: `
           ${button('Meta', { action: 'edit-goal', variant: 'ghost', ic: 'target' })}
+          ${checkingBalance > 0 ? button('Transferir do saldo', { action: 'transfer-from-balance', variant: 'primary', ic: 'piggy' }) : ''}
           ${button('Guardar', { action: 'deposit', variant: 'soft-income', ic: 'arrowUp' })}
           ${button('Retirar', { action: 'withdraw', variant: 'soft-expense', ic: 'arrowDown' })}`,
       })}
@@ -95,7 +99,7 @@ export const piggyView = {
           icon: 'wallet',
           variant: totalInAccount >= 0 ? 'primary' : 'danger',
           value: money(totalInAccount),
-          footer: `Saldo livre + ${money(p.balance)} do cofrinho`,
+          footer: `Saldo da conta: ${money(checkingBalance)} • Cofrinho: ${money(p.balance)}`,
         })}
         ${statCard({
           label: 'Total guardado / retirado',
@@ -127,8 +131,9 @@ export const piggyView = {
   },
 
   actions: {
-    deposit: (el, ctx) => openPiggyForm(ctx.store, { type: 'deposit', date: ctx.today }),
-    withdraw: (el, ctx) => openPiggyForm(ctx.store, { type: 'withdraw', date: ctx.today }),
+    'transfer-from-balance': (el, ctx) => openPiggyForm(ctx.store, { type: 'deposit', date: ctx.today, fromBalance: true, today: ctx.today }),
+    deposit: (el, ctx) => openPiggyForm(ctx.store, { type: 'deposit', date: ctx.today, today: ctx.today }),
+    withdraw: (el, ctx) => openPiggyForm(ctx.store, { type: 'withdraw', date: ctx.today, today: ctx.today }),
     'edit-goal': (el, ctx) => openPiggyGoalForm(ctx.store),
     filter: (el, ctx) => {
       filterType = el.dataset.type;

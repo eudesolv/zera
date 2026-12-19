@@ -124,9 +124,14 @@ export const dashboardView = {
         ${statCard({
           label: 'Cofrinho (guardado)', icon: 'piggy', variant: 'income',
           value: money(piggy.balance),
-          footer: piggy.goal > 0
-            ? `${progressBar(piggy.goalProgress, { variant: 'success' })}<span>${Math.round(piggy.goalProgress * 100)}% da meta (${money(piggy.goal)})</span>`
-            : '<a class="link" href="#/cofrinho">Gerenciar entradas e saídas</a>',
+          footer: [
+            piggy.goal > 0
+              ? `${progressBar(piggy.goalProgress, { variant: 'success' })}<span>${Math.round(piggy.goalProgress * 100)}% da meta (${money(piggy.goal)})</span>`
+              : '<a class="link" href="#/cofrinho">Gerenciar entradas e saídas</a>',
+            checkingAccount > 0
+              ? '<button type="button" class="link" data-action="transfer-to-piggy">Transferir do saldo p/ cofrinho</button>'
+              : '',
+          ].filter(Boolean).join(''),
         })}
         ${statCard({
           label: 'Entradas do mês', icon: 'arrowUp', variant: 'income',
@@ -244,7 +249,8 @@ export const dashboardView = {
     'new-tx': (el, ctx) => openTransactionForm(ctx.store, { date: ctx.defaultDate() }),
     'new-income': (el, ctx) => openTransactionForm(ctx.store, { type: 'income', date: ctx.defaultDate() }),
     'new-expense': (el, ctx) => openTransactionForm(ctx.store, { type: 'expense', date: ctx.defaultDate() }),
-    'new-piggy': (el, ctx) => openPiggyForm(ctx.store, { type: 'deposit', date: ctx.defaultDate() }),
+    'new-piggy': (el, ctx) => openPiggyForm(ctx.store, { type: 'deposit', date: ctx.defaultDate(), today: ctx.today }),
+    'transfer-to-piggy': (el, ctx) => openPiggyForm(ctx.store, { type: 'deposit', date: ctx.defaultDate(), fromBalance: true, today: ctx.today }),
     'load-sample': (el, ctx) => ctx.loadSample(),
     'pay-due': (el, ctx) => {
       const { kind, id, month } = el.dataset;

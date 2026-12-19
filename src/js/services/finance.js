@@ -32,6 +32,9 @@ export function dueStatus(dueIso, today = todayISO(), soonDays = DUE_SOON_DAYS) 
 
 export const inMonth = (tx, month) => tx.date.slice(0, 7) === month;
 
+/** Retorna true quando o lançamento é uma transferência interna do saldo da conta para o cofrinho. */
+export const isPiggyTransfer = (tx) => Boolean(tx?.piggyEntryId);
+
 /** Retorna true enquanto uma entrada agendada ("Lançamento futuro") ainda não chegou no dia selecionado. */
 export const isPendingFutureIncome = (tx, today = todayISO()) =>
   tx.type === 'income' && Boolean(tx.scheduled) && tx.date > today;
@@ -84,7 +87,7 @@ export function groupByDate(list) {
 
 export function summarize(list) {
   const income = sum(list.filter((t) => t.type === 'income'), (t) => t.amount);
-  const expense = sum(list.filter((t) => t.type === 'expense'), (t) => t.amount);
+  const expense = sum(list.filter((t) => t.type === 'expense' && !isPiggyTransfer(t)), (t) => t.amount);
   return { income, expense, balance: income - expense, count: list.length };
 }
 
@@ -210,7 +213,7 @@ export function cashExpensesByCategory(state, month) {
   const instMap = new Map((state.installments ?? []).map((i) => [i.id, i]));
   const totals = new Map();
   for (const t of state.transactions) {
-    if (t.type !== 'expense' || !inMonth(t, month) || isCardTx(t, instMap)) continue;
+    if (t.type !== 'expense' || isPiggyTransfer(t) || !inMonth(t, month) || isCardTx(t, instMap)) continue;
     totals.set(t.category, (totals.get(t.category) ?? 0) + t.amount);
   }
   return formatCategoryTotals(totals);
@@ -228,7 +231,7 @@ export function cardExpensesByCategory(state, month) {
   }
 
   for (const t of state.transactions) {
-    if (t.type !== 'expense' || !inMonth(t, month) || t.installmentId) continue;
+    if (t.type !== 'expense' || isPiggyTransfer(t) || !inMonth(t, month) || t.installmentId) continue;
     if (t.paymentMethod !== 'card') continue;
     totals.set(t.category, (totals.get(t.category) ?? 0) + t.amount);
   }

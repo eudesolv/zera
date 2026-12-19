@@ -666,15 +666,44 @@ const PIGGY_TYPE_OPTIONS = [
   { value: 'withdraw', label: 'Retirar do cofrinho', className: 'is-expense', icon: icon('arrowDown') },
 ];
 
-export function openPiggyForm(store, { entry = null, type = 'deposit', date = todayISO() } = {}) {
+export function openPiggyForm(store, { entry = null, type = 'deposit', date = todayISO(), fromBalance = false, today = todayISO() } = {}) {
   const current = entry ?? { type, description: '', amount: 0, date, notes: '' };
+  const currentChecking = accountBalance(store.getState(), null, today);
+  const canTransferFromBalance = !entry && currentChecking > 0;
+  const initialFromBalance = canTransferFromBalance && fromBalance && current.type === 'deposit';
 
   openModal({
-    title: entry ? 'Editar movimentação do cofrinho' : 'Movimentar cofrinho',
+    title: entry
+      ? 'Editar movimentação do cofrinho'
+      : (initialFromBalance ? 'Transferir saldo para o cofrinho' : 'Movimentar cofrinho'),
     subtitle: 'O valor do cofrinho soma no seu dinheiro total em conta, mas não entra na soma de gastos.',
     submitLabel: entry ? 'Salvar alterações' : 'Confirmar',
     body: `
       ${segmented({ name: 'type', value: current.type, options: PIGGY_TYPE_OPTIONS, className: 'segmented--type' })}
+      ${canTransferFromBalance ? `
+        <div data-transfer-option ${current.type === 'withdraw' ? 'hidden' : ''}>
+          ${field({
+            label: 'Transferir diretamente do saldo da conta',
+            name: 'fromBalance',
+            type: 'checkbox',
+            value: initialFromBalance,
+            hint: `Desconta do saldo disponível (${formatMoney(currentChecking)}) e guarda no cofrinho, sem contar como gasto.`,
+          })}
+          <div class="preview" data-transfer-preview ${initialFromBalance ? '' : 'hidden'}>
+            <div>
+              <span>Valor a transferir</span>
+              <strong class="money" data-transfer-amount>${formatMoney(current.amount || 0)}</strong>
+            </div>
+            <div>
+              <span>Saldo da conta</span>
+              <strong class="money">${formatMoney(currentChecking)}</strong>
+            </div>
+            <div>
+              <span>Saldo após transferir</span>
+              <strong class="money ${currentChecking - (current.amount || 0) < 0 ? 'money--expense' : ''}" data-transfer-after>${formatMoney(currentChecking - (current.amount || 0))}</strong>
+            </div>
+          </div>
+        </div>` : ''}
       ${field({
         label: 'Descrição',
         name: 'description',
@@ -687,12 +716,60 @@ export function openPiggyForm(store, { entry = null, type = 'deposit', date = to
       )}
       ${field({ label: 'Observações', name: 'notes', type: 'textarea', value: current.notes, attrs: 'maxlength="300" placeholder="Opcional (onde está guardado, objetivo...)"' })}
     `,
+    onOpen(form) {
+      if (!canTransferFromBalance) return;
+      const optionWrap = form.querySelector('[data-transfer-option]');
+      const previewEl = form.querySelector('[data-transfer-preview]');
+      const checkEl = form.elements.fromBalance;
+      const amountEl = form.elements.amount;
+      const transferAmtEl = form.querySelector('[data-transfer-amount]');
+      const transferAfterEl = form.querySelector('[data-transfer-after]');
+
+      const sync = () => {
+        const selectedType = form.querySelector('input[name="type"]:checked')?.value || 'deposit';
+        const isDeposit = selectedType === 'deposit';
+        if (optionWrap) optionWrap.hidden = !isDeposit;
+        const active = isDeposit && Boolean(checkEl?.checked);
+        if (previewEl) previewEl.hidden = !active;
+
+        const raw = toCents(amountEl.value);
+        const val = Number.isFinite(raw) && raw > 0 ? raw : 0;
+        const after = currentChecking - val;
+        if (transferAmtEl) transferAmtEl.textContent = formatMoney(val);
+        if (transferAfterEl) {
+          transferAfterEl.textContent = formatMoney(after);
+          transferAfterEl.classList.toggle('money--expense', after < 0);
+        }
+      };
+
+      form.querySelectorAll('input[name="type"]').forEach((r) => r.addEventListener('change', sync));
+      checkEl?.addEventListener('change', sync);
+      amountEl?.addEventListener('input', sync);
+      sync();
+    },
     onSubmit(data) {
+      const amount = requireMoney(data.amount);
+      const txDate = requireText(data.date, 'a data');
+      const isWithdraw = data.type === 'withdraw';
+      const useBalanceTransfer = !entry && !isWithdraw && Boolean(data.fromBalance);
+
+      if (useBalanceTransfer) {
+        const desc = String(data.description ?? '').trim() || 'Transferência do saldo para o cofrinho';
+        store.transferToPiggy({
+          description: desc,
+          amount,
+          date: txDate,
+          notes: data.notes,
+        }, today);
+        toast('Valor transferido do saldo da conta para o cofrinho!');
+        return;
+      }
+
       const payload = {
-        type: data.type === 'withdraw' ? 'withdraw' : 'deposit',
-        description: String(data.description ?? '').trim() || (data.type === 'withdraw' ? 'Retirada do cofrinho' : 'Guardado no cofrinho'),
-        amount: requireMoney(data.amount),
-        date: requireText(data.date, 'a data'),
+        type: isWithdraw ? 'withdraw' : 'deposit',
+        description: String(data.description ?? '').trim() || (isWithdraw ? 'Retirada do cofrinho' : 'Guardado no cofrinho'),
+        amount,
+        date: txDate,
         notes: data.notes,
       };
       if (entry) {
@@ -730,10 +807,12 @@ export function openPiggyGoalForm(store) {
 export async function deletePiggyEntry(store, entry) {
   const ok = await confirmDialog({
     title: 'Excluir movimentação do cofrinho?',
-    message: `"${entry.description}" será removido do histórico do cofrinho.`,
+    message: entry.transactionId
+      ? `"${entry.description}" será removido do cofrinho e o valor voltará para o saldo da conta.`
+      : `"${entry.description}" será removido do histórico do cofrinho.`,
     confirmLabel: 'Excluir',
   });
   if (!ok) return;
   store.deletePiggyEntry(entry.id);
-  toast('Movimentação removida.');
+  toast(entry.transactionId ? 'Transferência desfeita e valor devolvido ao saldo da conta.' : 'Movimentação removida.');
 }
