@@ -48,23 +48,50 @@ ${ic.paths.map((d) => `        <path
 </vector>
 `;
 
-const background = (a) => `<?xml version="1.0" encoding="utf-8"?>
+/** Foreground do ícone padrão "Zera": Z claro (#EDEDED) + ponto zero colorido, igual ao desktop. */
+const zeraForeground = (a) => `<?xml version="1.0" encoding="utf-8"?>
+<vector ${NS}
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="${OFFSET}"
+        android:translateY="${OFFSET}"
+        android:scaleX="${SCALE}"
+        android:scaleY="${SCALE}">
+        <path
+            android:pathData="${APP_ICONS[0].paths[0]}"
+            android:fillColor="#00000000"
+            android:strokeColor="#EDEDED"
+            android:strokeWidth="2.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M19.7 17.5a2.2 2.2 0 1 0 -4.4 0a2.2 2.2 0 1 0 4.4 0z"
+            android:fillColor="${a.primary}" />
+    </group>
+</vector>
+`;
+
+const background = (color) => `<?xml version="1.0" encoding="utf-8"?>
 <shape ${NS} android:shape="rectangle">
-    <solid android:color="${a.grad[1]}" />
+    <solid android:color="${color}" />
 </shape>
 `;
 
-const adaptive = (ic, a) => `<?xml version="1.0" encoding="utf-8"?>
+const adaptive = (ic, a) => {
+  const isZera = ic.id === 'z';
+  return `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon ${NS}>
-    <background android:drawable="@drawable/zbg_${a.id}" />
-    <foreground android:drawable="@drawable/zfg_${ic.id}" />
+    <background android:drawable="@drawable/${isZera ? 'zbg_dark' : `zbg_${a.id}`}" />
+    <foreground android:drawable="@drawable/${isZera ? `zfg_z_${a.id}` : `zfg_${ic.id}`}" />
     <monochrome android:drawable="@drawable/zfg_${ic.id}" />
 </adaptive-icon>
 `;
+};
 
-const splash = () => {
-  const a = ACCENTS.find((x) => x.id === DEFAULT_ACCENT);
-  return `<?xml version="1.0" encoding="utf-8"?>
+const splash = () => `<?xml version="1.0" encoding="utf-8"?>
 <layer-list ${NS}>
     <item>
         <color android:color="#141415" />
@@ -72,13 +99,13 @@ const splash = () => {
     <item android:gravity="center" android:width="104dp" android:height="104dp">
         <shape android:shape="rectangle">
             <corners android:radius="26dp" />
-            <solid android:color="${a.grad[1]}" />
+            <solid android:color="#19191b" />
+            <stroke android:width="1dp" android:color="#2E2E32" />
         </shape>
     </item>
-    <item android:gravity="center" android:width="104dp" android:height="104dp" android:drawable="@drawable/zfg_${DEFAULT_ICON}" />
+    <item android:gravity="center" android:width="104dp" android:height="104dp" android:drawable="@drawable/zfg_z_${DEFAULT_ACCENT}" />
 </layer-list>
 `;
-};
 
 async function write(rel, content) {
   const file = path.join(RES, rel);
@@ -94,7 +121,11 @@ for (const dir of ['drawable', 'mipmap-anydpi-v26']) {
 }
 
 for (const ic of APP_ICONS) await write(`drawable/zfg_${ic.id}.xml`, foreground(ic));
-for (const a of ACCENTS) await write(`drawable/zbg_${a.id}.xml`, background(a));
+await write('drawable/zbg_dark.xml', background('#141415'));
+for (const a of ACCENTS) {
+  await write(`drawable/zbg_${a.id}.xml`, background(a.grad[1]));
+  await write(`drawable/zfg_z_${a.id}.xml`, zeraForeground(a));
+}
 for (const ic of APP_ICONS) {
   for (const a of ACCENTS) await write(`mipmap-anydpi-v26/zic_${ic.id}_${a.id}.xml`, adaptive(ic, a));
 }

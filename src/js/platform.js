@@ -97,6 +97,30 @@ export async function syncLauncherIcon(iconId, accentValue) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Proteção contra captura de tela (FLAG_SECURE no Android)           */
+/* ------------------------------------------------------------------ */
+
+let lastAllowScreenshots = null;
+
+/** Disponível apenas no APK: controla se o Android permite tirar prints. */
+export const canControlScreenshots = () => isNativeApp() && Boolean(plugin('ScreenSecurity'));
+
+/** Aplica ou remove FLAG_SECURE na janela do Android conforme permissão do usuário. */
+export async function syncScreenSecurity(allowScreenshots) {
+  if (!canControlScreenshots()) return null;
+  const allow = Boolean(allowScreenshots);
+  if (allow === lastAllowScreenshots) return null;
+  lastAllowScreenshots = allow;
+  try {
+    return await plugin('ScreenSecurity').setAllowScreenshots({ allow });
+  } catch (err) {
+    console.warn('[Zera] Não foi possível atualizar proteção de tela:', err);
+    lastAllowScreenshots = null;
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Botão "Voltar" do Android                                           */
 /* ------------------------------------------------------------------ */
 

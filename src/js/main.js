@@ -5,7 +5,7 @@
  * seletor de mês, tema e atalhos de teclado.
  */
 import { buildSampleData } from './data/sample.js';
-import { setupBackButton, syncSystemBars } from './platform.js';
+import { setupBackButton, syncScreenSecurity, syncSystemBars } from './platform.js';
 import { createAuth } from './services/auth.js?v=4.4';
 import { createStore, storageKeyForUser } from './store.js?v=4.4';
 import { openTransactionForm } from './ui/dialogs.js?v=4.4';
@@ -148,13 +148,14 @@ function context() {
 /* ------------------------------------------------------------------ */
 
 function applySettings(settings) {
-  const { theme, privacy } = settings;
+  const { theme, privacy, allowScreenshots } = settings;
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.classList.toggle('privacy', privacy);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#141415' : '#f7f4ee');
   applyAppearance(settings);
   syncSystemBars(theme);
+  syncScreenSecurity(allowScreenshots);
   document.querySelectorAll('[data-action="toggle-theme"].icon-btn').forEach((b) => {
     b.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
     b.title = theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro';
@@ -202,6 +203,7 @@ function render() {
 
   if (!authCtx.authenticated) {
     applyAppearance(cachedAppearance());
+    syncScreenSecurity(false);
     appShell.hidden = true;
     authHost.hidden = false;
     document.title = 'Entrar • Zera';

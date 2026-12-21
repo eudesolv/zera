@@ -13,7 +13,7 @@ import {
   resolveAccent,
 } from '../config/appearance.js';
 import { getCategory } from '../config/categories.js';
-import { canChangeLauncherIcon, saveTextFile } from '../platform.js';
+import { canChangeLauncherIcon, canControlScreenshots, saveTextFile } from '../platform.js';
 import { sortTransactions } from '../services/finance.js?v=4.4';
 import { button, pageHeader } from '../ui/components.js';
 import { field } from '../ui/forms.js';
@@ -23,7 +23,7 @@ import { logoSvg } from '../ui/theme.js';
 import { toast } from '../ui/toast.js';
 import { escapeHtml, todayISO } from '../utils.js';
 
-export const APP_VERSION = '2.2.0';
+export const APP_VERSION = '2.3.0';
 
 function toCSV(transactions) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -162,6 +162,12 @@ export const settingsView = {
         <header class="card__header"><h2 class="card__title">Preferências</h2></header>
         ${settingRow({ ic: state.settings.theme === 'dark' ? 'moon' : 'sun', title: 'Tema escuro', text: 'Alterna entre o tema escuro e o claro.', control: toggle('toggle-theme', state.settings.theme === 'dark', 'Tema escuro') })}
         ${settingRow({ ic: 'eyeOff', title: 'Modo privacidade', text: 'Borra os valores na tela (útil em locais públicos). Atalho: tecla P.', control: toggle('toggle-privacy', state.settings.privacy, 'Modo privacidade') })}
+        ${canControlScreenshots() ? settingRow({
+          ic: 'lock',
+          title: 'Permitir capturas de tela (prints)',
+          text: 'Por padrão, o Android bloqueia prints e gravações para proteger seus saldos. Ative apenas se desejar permitir.',
+          control: toggle('toggle-screenshots', Boolean(state.settings.allowScreenshots), 'Permitir capturas de tela'),
+        }) : ''}
       </article>
 
       ${renderAppearanceCard(state.settings)}
@@ -222,6 +228,23 @@ export const settingsView = {
     },
     'toggle-theme': (el, ctx) => ctx.store.updateSettings({ theme: ctx.state.settings.theme === 'dark' ? 'light' : 'dark' }),
     'toggle-privacy': (el, ctx) => ctx.store.updateSettings({ privacy: !ctx.state.settings.privacy }),
+    'toggle-screenshots': async (el, ctx) => {
+      const currentlyAllowed = Boolean(ctx.state.settings.allowScreenshots);
+      if (currentlyAllowed) {
+        ctx.store.updateSettings({ allowScreenshots: false });
+        toast('Capturas de tela bloqueadas', { type: 'info' });
+        return;
+      }
+      const ok = await confirmDialog({
+        title: 'Permitir capturas de tela?',
+        message: 'Enquanto estiver ativo, o Android permitirá tirar prints e gravar a tela exibindo seus saldos e lançamentos.',
+        confirmLabel: 'Permitir prints',
+        danger: false,
+      });
+      if (!ok) return;
+      ctx.store.updateSettings({ allowScreenshots: true });
+      toast('Capturas de tela permitidas');
+    },
     'set-accent': (el, ctx) => {
       ctx.store.updateSettings({ accent: normalizeAccent(el.dataset.accent) });
     },
