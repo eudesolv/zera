@@ -24,7 +24,7 @@ export function renderAuthScreen(auth) {
           </span>
           <div>
             <h1>Zera</h1>
-            <p class="muted">Controle suas contas e chegue ao zero dívidas</p>
+            <p class="muted">Controle financeiro e horizonte até zerar as contas</p>
           </div>
         </div>
 
@@ -41,12 +41,12 @@ export function renderAuthScreen(auth) {
 
         <form id="auth-form" class="auth-form" novalidate>
           ${authMode === 'register'
-            ? field({ label: 'Seu nome', name: 'name', attrs: 'autofocus maxlength="50" placeholder="Ex.: Mariana Costa"' })
+            ? field({ label: 'Seu nome', name: 'name', attrs: 'autofocus maxlength="50" placeholder="Mariana Costa"' })
             : ''}
           ${field({
-            label: 'Login (usuário)',
+            label: 'Login',
             name: 'username',
-            attrs: `${authMode === 'login' ? 'autofocus' : ''} maxlength="24" placeholder="Ex.: mariana"`,
+            attrs: `${authMode === 'login' ? 'autofocus' : ''} maxlength="24" placeholder="mariana"`,
           })}
           ${field({
             label: 'Senha',
@@ -55,7 +55,7 @@ export function renderAuthScreen(auth) {
             attrs: 'placeholder="••••••"',
           })}
           ${authMode === 'register'
-            ? field({ label: 'Confirmar senha', name: 'confirm', type: 'password', attrs: 'placeholder="Repita a senha"' })
+            ? field({ label: 'Confirmar senha', name: 'confirm', type: 'password', attrs: 'placeholder="Confirmar senha"' })
             : ''}
 
           <p class="form-error" id="auth-error" role="alert" hidden></p>
@@ -94,10 +94,10 @@ export function bindAuthScreen(container, auth, rerender) {
       if (authMode === 'register') {
         if (data.password !== data.confirm) throw new Error('As senhas digitadas não conferem.');
         const user = await auth.register(data);
-        toast(`Bem-vindo(a), ${user.name}!`);
+        toast(`Conta criada para ${user.name}`);
       } else {
         const user = await auth.login(data);
-        toast(`Olá, ${user.name}!`);
+        toast(`Sessão iniciada como ${user.name}`);
       }
     } catch (err) {
       errorEl.textContent = err.message;
@@ -150,7 +150,7 @@ export const adminView = {
       const lastLogin = u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('pt-BR') : 'Nunca entrou';
       return `
         <li class="list-item admin-user">
-          <span class="cat-icon" style="--cat:#7c5cff">${icon('user')}</span>
+          <span class="cat-icon" style="--cat:var(--primary)">${icon('user')}</span>
           <div class="list-item__main">
             <strong>
               ${escapeHtml(u.name)}

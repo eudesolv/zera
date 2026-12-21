@@ -1,6 +1,6 @@
 {
   "name": "zera",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Zera — Controle financeiro pessoal multi-contas (entradas, saídas, contas mensais, parcelamentos e horizonte até zerar as contas).",
   "type": "module",
   "private": true,

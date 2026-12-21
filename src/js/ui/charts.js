@@ -46,7 +46,7 @@ export function barChart({ labels, series, width = 640, height = 240, highlight 
       const v = s.values[i] ?? 0;
       const h = Math.max(v > 0 ? 3 : 0, (v / max) * plotH);
       const x = startX + j * (barW + barGap);
-      return `<rect class="chart__bar ${s.className}" x="${x}" y="${pad.top + plotH - h}" width="${barW}" height="${h}" rx="${Math.min(6, barW / 2)}">
+      return `<rect class="chart__bar ${s.className}" x="${x}" y="${pad.top + plotH - h}" width="${barW}" height="${h}" rx="3">
         <title>${escapeHtml(`${s.name} • ${label}: ${formatMoney(v)}`)}</title></rect>`;
     }).join('');
     return `<g class="chart__group ${i === highlight ? 'is-highlight' : ''}">
@@ -152,16 +152,16 @@ export function areaRunwayChart({ labels, values, secondaryValues = null, height
   const flag = zeroIndex >= 0 && zeroIndex < pts.length ? (() => {
     const [fx, fy] = pts[zeroIndex];
     return `<g class="chart__milestone" transform="translate(${fx}, ${fy})">
-      <line x1="0" y1="0" x2="0" y2="${-Math.min(38, fy - pad.top + 8)}" stroke="var(--income)" stroke-width="1.8" stroke-dasharray="3 3"/>
-      <rect x="-46" y="-44" width="92" height="22" rx="11" fill="var(--income)"/>
-      <text x="0" y="-29" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">Livre! 🎉</text>
+      <line x1="0" y1="0" x2="0" y2="${-Math.min(38, fy - pad.top + 8)}" stroke="var(--income)" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <rect x="-44" y="-44" width="88" height="22" rx="6" fill="var(--income)"/>
+      <text x="0" y="-29" text-anchor="middle" fill="var(--income-fg)" font-family="var(--font-mono)" font-size="11" font-weight="500">Zero dívidas</text>
     </g>`;
   })() : '';
 
   return `<svg class="chart chart--area" viewBox="0 0 ${W} ${H}" role="img" preserveAspectRatio="xMidYMid meet">
     <defs>
       <linearGradient id="runwayGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.42"/>
+        <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.22"/>
         <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.0"/>
       </linearGradient>
     </defs>

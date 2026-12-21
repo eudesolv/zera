@@ -125,7 +125,7 @@ async function loadSample() {
   }
   store.replaceAll(buildSampleData());
   currentMonth = monthKey();
-  toast('Dados de exemplo carregados. Explore à vontade!');
+  toast('Dados de exemplo carregados');
 }
 
 function context() {
@@ -152,7 +152,7 @@ function applySettings(settings) {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.classList.toggle('privacy', privacy);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b0d17' : '#f5f6fb');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#141415' : '#f7f4ee');
   applyAppearance(settings);
   syncSystemBars(theme);
   document.querySelectorAll('[data-action="toggle-theme"].icon-btn').forEach((b) => {
@@ -236,7 +236,7 @@ const GLOBAL_ACTIONS = {
   'quick-add': () => openTransactionForm(store, { date: context().defaultDate() }),
   logout: async () => {
     await auth.logout();
-    toast('Sessão encerrada.', { type: 'info' });
+    toast('Sessão encerrada', { type: 'info' });
   },
 };
 

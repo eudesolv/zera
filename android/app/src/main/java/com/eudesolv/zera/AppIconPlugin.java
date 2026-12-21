@@ -28,7 +28,7 @@ public class AppIconPlugin extends Plugin {
 
     private static final String TAG = "AppIcon";
     private static final String PREFIX = "ZeraIcon_";
-    private static final String DEFAULT_ALIAS = "ZeraIcon_z_roxo";
+    private static final String DEFAULT_ALIAS = "ZeraIcon_z_verde";
     private static final String PREFS = "zera_app_icon";
     private static final String KEY_PENDING = "pending";
     private static final String KEY_ALL = "all";

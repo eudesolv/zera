@@ -71,7 +71,7 @@ function renderMonthBillCard(s, nextInfo, ctx) {
           <span class="month-bill-card__icon">${icon('checkCircle')}</span>
           <div class="month-bill-card__text">
             <div class="month-bill-card__heading">
-              <h2 class="card__title">Mensal de ${monthLabel(month)} quitado!</h2>
+              <h2 class="card__title">Mensal de ${monthLabel(month)} quitado</h2>
               <span class="badge badge--success">${icon('check')}Quitado neste mês</span>
             </div>
             <p class="card__subtitle">
@@ -243,7 +243,7 @@ export const installmentsView = {
     } else if (s.monthIsPaid) {
       content = emptyState({
         icon: 'checkCircle',
-        title: `Tudo pago em ${monthLabel(month)}! 🎉`,
+        title: `Tudo pago em ${monthLabel(month)}`,
         text: nextInfo.nextPendingCount > 0
           ? `Nenhum parcelamento fica à mostra após quitar o mês. Em ${monthLabel(nextMonth)} há ${plural(nextInfo.nextPendingCount, 'parcela')}.`
           : 'Todos os parcelamentos deste mês foram quitados e não há cobrança para o mês seguinte.',
@@ -254,7 +254,7 @@ export const installmentsView = {
     } else if (s.activeCount === 0) {
       content = emptyState({
         icon: 'checkCircle',
-        title: 'Todos os parcelamentos quitados! 🎉',
+        title: 'Todos os parcelamentos quitados',
         text: `Nenhum parcelamento pendente em ${monthLabel(month)}.`,
         actions: button('Novo parcelamento', { action: 'new-inst', ic: 'plus' }),
       });
@@ -290,14 +290,14 @@ export const installmentsView = {
           value: money(s.monthPending),
           footer: s.monthPending > 0
             ? (s.monthPaid > 0 ? `Total do mês: ${money(s.monthTotal)}` : `${plural(s.monthPendingCount, 'parcela')} neste mês`)
-            : (s.monthTotal ? `Mensal quitado (${money(s.monthTotal)}) ✓` : 'Nenhuma neste mês'),
+            : (s.monthTotal ? `Mensal quitado (${money(s.monthTotal)})` : 'Nenhuma neste mês'),
         })}
         ${statCard({
           label: 'Total que falta (geral)',
           icon: 'card',
           variant: 'violet',
           value: money(s.totalRemaining),
-          footer: s.remainingParcels ? `${plural(s.remainingParcels, 'parcela')} restantes` : 'Tudo quitado ✓',
+          footer: s.remainingParcels ? `${plural(s.remainingParcels, 'parcela')} restantes` : 'Tudo quitado',
         })}
         ${statCard({
           label: 'Parcelamentos ativos',
@@ -308,7 +308,7 @@ export const installmentsView = {
         })}
         ${statCard({
           label: 'Livre das parcelas em',
-          icon: 'sparkles',
+          icon: 'flag',
           variant: 'income',
           value: `<span>${s.lastEndMonth ? monthShort(s.lastEndMonth) : '—'}</span>`,
           footer: s.lastEndMonth ? monthLabel(s.lastEndMonth) : 'Sem parcelas ativas',

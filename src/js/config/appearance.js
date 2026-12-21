@@ -6,17 +6,17 @@
  * (`scripts/android-icons.mjs`).
  */
 
-/** Cores de destaque disponíveis. `grad` = gradiente de 3 paradas usado em botões e no ícone. */
+/** Cores de destaque disponíveis (planas, sem gradientes decorativos). */
 export const ACCENTS = [
-  { id: 'roxo', label: 'Roxo', primary: '#7c5cff', primary2: '#a78bfa', grad: ['#7c5cff', '#9f7bff', '#c084fc'] },
-  { id: 'azul', label: 'Azul', primary: '#3b6cf6', primary2: '#7aa2ff', grad: ['#2f5bea', '#3b82f6', '#60a5fa'] },
-  { id: 'ciano', label: 'Ciano', primary: '#0891b2', primary2: '#38c7e0', grad: ['#0e7490', '#0891b2', '#22d3ee'] },
-  { id: 'verde', label: 'Verde', primary: '#059669', primary2: '#34d399', grad: ['#047857', '#059669', '#34d399'] },
-  { id: 'laranja', label: 'Laranja', primary: '#ea580c', primary2: '#fb923c', grad: ['#c2410c', '#ea580c', '#fb923c'] },
-  { id: 'dourado', label: 'Dourado', primary: '#d97706', primary2: '#fbbf24', grad: ['#b45309', '#d97706', '#fbbf24'] },
-  { id: 'rosa', label: 'Rosa', primary: '#db2777', primary2: '#f472b6', grad: ['#be185d', '#db2777', '#f472b6'] },
-  { id: 'vermelho', label: 'Vermelho', primary: '#dc2626', primary2: '#f87171', grad: ['#b91c1c', '#dc2626', '#f87171'] },
-  { id: 'grafite', label: 'Grafite', primary: '#475569', primary2: '#94a3b8', grad: ['#334155', '#475569', '#94a3b8'] },
+  { id: 'verde', label: 'Esmeralda', primary: '#10b981', primary2: '#34d399', grad: ['#059669', '#059669', '#059669'] },
+  { id: 'azul', label: 'Cobalto', primary: '#3b82f6', primary2: '#60a5fa', grad: ['#2563eb', '#2563eb', '#2563eb'] },
+  { id: 'ciano', label: 'Petróleo', primary: '#0891b2', primary2: '#22d3ee', grad: ['#0e7490', '#0e7490', '#0e7490'] },
+  { id: 'laranja', label: 'Âmbar', primary: '#d97706', primary2: '#fbbf24', grad: ['#b45309', '#b45309', '#b45309'] },
+  { id: 'dourado', label: 'Ouro velho', primary: '#ca8a04', primary2: '#eab308', grad: ['#a16207', '#a16207', '#a16207'] },
+  { id: 'vermelho', label: 'Carmesim', primary: '#dc2626', primary2: '#f87171', grad: ['#b91c1c', '#b91c1c', '#b91c1c'] },
+  { id: 'rosa', label: 'Terracota', primary: '#e11d48', primary2: '#fb7185', grad: ['#be123c', '#be123c', '#be123c'] },
+  { id: 'roxo', label: 'Índigo', primary: '#6366f1', primary2: '#818cf8', grad: ['#4f46e5', '#4f46e5', '#4f46e5'] },
+  { id: 'grafite', label: 'Grafite', primary: '#71717a', primary2: '#a1a1aa', grad: ['#27272a', '#27272a', '#27272a'] },
 ];
 
 /**
@@ -25,7 +25,14 @@ export const ACCENTS = [
  * VectorDrawable do Android.
  */
 export const APP_ICONS = [
-  { id: 'z', label: 'Zera', paths: ['M5 6h14L5 18h14'] },
+  {
+    id: 'z',
+    label: 'Zera',
+    paths: [
+      'M5 6.5h14L5 17.5h7.5',
+      'M19.3 17.5a1.8 1.8 0 1 0 -3.6 0a1.8 1.8 0 1 0 3.6 0z',
+    ],
+  },
   {
     id: 'carteira',
     label: 'Carteira',
@@ -70,7 +77,7 @@ export const APP_ICONS = [
   },
 ];
 
-export const DEFAULT_ACCENT = 'roxo';
+export const DEFAULT_ACCENT = 'verde';
 export const DEFAULT_ICON = 'z';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -142,7 +149,7 @@ export function accentCssVars(value) {
     '--primary': p.primary,
     '--primary-2': p.primary2,
     '--primary-rgb': p.rgb,
-    '--primary-grad': `linear-gradient(135deg, ${p.grad[0]} 0%, ${p.grad[1]} 50%, ${p.grad[2]} 100%)`,
+    '--primary-grad': p.grad[1],
   };
 }
 
@@ -150,17 +157,23 @@ export function accentCssVars(value) {
 /* SVG do ícone                                                        */
 /* ------------------------------------------------------------------ */
 
-/** Glifo do ícone para uso inline (herda `currentColor`). */
-export function iconGlyphSvg(iconId, { strokeWidth = 2.4, cls = '' } = {}) {
+/** Glifo do ícone para uso inline (herda `currentColor` e destaca o marco zero no padrão). */
+export function iconGlyphSvg(iconId, { strokeWidth = 2.2, cls = '' } = {}) {
   const ic = getIcon(iconId);
+  if (ic.id === 'z') {
+    return `<svg ${cls ? `class="${cls}" ` : ''}viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ic.paths[0]}"/><circle class="brand__zero" cx="17.5" cy="17.5" r="2.2" fill="var(--primary)" stroke="none"/></svg>`;
+  }
   return `<svg ${cls ? `class="${cls}" ` : ''}viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic.paths.map((d) => `<path d="${d}"/>`).join('')}</svg>`;
 }
 
-/** Ícone completo (fundo em gradiente + glifo branco) — usado como favicon. */
+/** Ícone completo (fundo plano + glifo) — usado como favicon. */
 export function appIconSvg(iconId, accentValue) {
   const ic = getIcon(iconId);
   const p = resolveAccent(accentValue);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${p.grad[0]}"/><stop offset="50%" stop-color="${p.grad[1]}"/><stop offset="100%" stop-color="${p.grad[2]}"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><g transform="translate(14 14) scale(1.5)" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${ic.paths.map((d) => `<path d="${d}"/>`).join('')}</g></svg>`;
+  if (ic.id === 'z') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#141415"/><rect x="1.5" y="1.5" width="61" height="61" rx="14.5" fill="none" stroke="#ededed" stroke-opacity="0.14" stroke-width="1.5"/><path d="M16 18h32L16 46h21" fill="none" stroke="#ededed" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="46" cy="46" r="4.5" fill="${p.primary}"/></svg>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${p.grad[1]}"/><g transform="translate(14 14) scale(1.5)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${ic.paths.map((d) => `<path d="${d}"/>`).join('')}</g></svg>`;
 }
 
 /** Nome do activity-alias do Android correspondente a ícone + cor. */

@@ -3,9 +3,9 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@mipmap/zic_z_roxo"
+        android:icon="@mipmap/zic_z_verde"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/zic_z_roxo"
+        android:roundIcon="@mipmap/zic_z_verde"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 

@@ -79,15 +79,25 @@ jobs:
           name: Zera-APK
           path: Zera.apk
 
+      - name: Gerar notas da Release
+        run: |
+          {
+            echo "APK Android do **Zera** conectado ao mesmo banco de dados Supabase da versão web."
+            echo ""
+            echo "## Mudanças desta versão"
+            echo ""
+            git log -1 --format="### %s%n%n%b"
+            echo ""
+            echo "---"
+            echo "- Baixe o arquivo **Zera.apk** abaixo e instale no seu Android."
+            echo "- Personalize a cor de destaque e o ícone do aplicativo em **Configurações → Aparência**."
+          } > release-notes.md
+
       - name: Publicar APK na Release do GitHub
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
           name: ${{ startsWith(github.ref, 'refs/tags/') && format('Zera {0}', github.ref_name) || 'Zera Android (Última versão)' }}
-          body: |
-            APK Android do **Zera** conectado ao mesmo banco de dados Supabase da versão web.
-
-            - Baixe o arquivo **Zera.apk** abaixo e instale no seu Android.
-            - Personalize a cor de destaque e o ícone do aplicativo em **Configurações → Aparência**.
+          body_path: release-notes.md
           files: Zera.apk
           make_latest: true

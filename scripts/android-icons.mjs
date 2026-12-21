@@ -50,12 +50,7 @@ ${ic.paths.map((d) => `        <path
 
 const background = (a) => `<?xml version="1.0" encoding="utf-8"?>
 <shape ${NS} android:shape="rectangle">
-    <gradient
-        android:type="linear"
-        android:angle="315"
-        android:startColor="${a.grad[0]}"
-        android:centerColor="${a.grad[1]}"
-        android:endColor="${a.grad[2]}" />
+    <solid android:color="${a.grad[1]}" />
 </shape>
 `;
 
@@ -72,12 +67,12 @@ const splash = () => {
   return `<?xml version="1.0" encoding="utf-8"?>
 <layer-list ${NS}>
     <item>
-        <color android:color="#0b0d17" />
+        <color android:color="#141415" />
     </item>
     <item android:gravity="center" android:width="104dp" android:height="104dp">
         <shape android:shape="rectangle">
-            <corners android:radius="30dp" />
-            <gradient android:type="linear" android:angle="315" android:startColor="${a.grad[0]}" android:centerColor="${a.grad[1]}" android:endColor="${a.grad[2]}" />
+            <corners android:radius="26dp" />
+            <solid android:color="${a.grad[1]}" />
         </shape>
     </item>
     <item android:gravity="center" android:width="104dp" android:height="104dp" android:drawable="@drawable/zfg_${DEFAULT_ICON}" />

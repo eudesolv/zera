@@ -31,7 +31,7 @@ export const piggyView = {
         icon: 'target',
         variant: 'violet',
         value: money(p.goal),
-        footer: `${progressBar(p.goalProgress, { variant: 'success' })}<span>${Math.round(p.goalProgress * 100)}% alcançado${p.balance >= p.goal ? ' 🎉' : ` • faltam ${money(Math.max(0, p.goal - p.balance))}`}</span>`,
+        footer: `${progressBar(p.goalProgress, { variant: 'success' })}<span>${Math.round(p.goalProgress * 100)}% alcançado${p.balance >= p.goal ? ' • meta atingida' : ` • faltam ${money(Math.max(0, p.goal - p.balance))}`}</span>`,
       })
       : statCard({
         label: 'Meta do cofrinho',

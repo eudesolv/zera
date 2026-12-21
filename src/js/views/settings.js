@@ -23,7 +23,7 @@ import { logoSvg } from '../ui/theme.js';
 import { toast } from '../ui/toast.js';
 import { escapeHtml, todayISO } from '../utils.js';
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.2.0';
 
 function toCSV(transactions) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -65,7 +65,7 @@ function renderAppearanceCard(settings) {
     return `
       <button type="button"
         class="color-swatch ${selected ? 'is-selected' : ''}"
-        style="--swatch:${a.primary};--swatch-grad:linear-gradient(135deg, ${a.grad[0]} 0%, ${a.grad[1]} 50%, ${a.grad[2]} 100%)"
+        style="--swatch:${a.primary}"
         data-action="set-accent"
         data-accent="${a.id}"
         title="${a.label}"
@@ -84,7 +84,7 @@ function renderAppearanceCard(settings) {
         data-icon-id="${ic.id}"
         aria-label="Ícone ${ic.label}"
         aria-pressed="${selected}">
-        <span class="icon-choice__badge">${iconGlyphSvg(ic.id, { strokeWidth: 2.5 })}</span>
+        <span class="icon-choice__badge">${iconGlyphSvg(ic.id, { strokeWidth: 2 })}</span>
         <span class="icon-choice__label">${ic.label}</span>
       </button>`;
   }).join('');
@@ -181,7 +181,7 @@ export const settingsView = {
           <div><strong>${state.installments.length}</strong><span>parcelamentos</span></div>
           <div><strong>${state.piggy?.entries?.length ?? 0}</strong><span>no cofrinho</span></div>
         </div>
-        ${settingRow({ ic: 'sparkles', title: 'Carregar dados de exemplo', text: 'Substitui os dados atuais por um exemplo para explorar o app.', control: button('Carregar exemplo', { action: 'load-sample', variant: 'ghost' }) })}
+        ${settingRow({ ic: 'file', title: 'Carregar dados de exemplo', text: 'Substitui os dados atuais por um exemplo para explorar o app.', control: button('Carregar exemplo', { action: 'load-sample', variant: 'ghost' }) })}
         ${settingRow({ ic: 'trash', title: 'Apagar todos os dados', text: 'Remove permanentemente lançamentos, contas e parcelamentos.', control: button('Apagar tudo', { action: 'reset', variant: 'danger' }) })}
       </article>
 
@@ -231,7 +231,7 @@ export const settingsView = {
     'set-app-icon': (el, ctx) => {
       ctx.store.updateSettings({ appIcon: normalizeIcon(el.dataset.iconId) });
       if (canChangeLauncherIcon()) {
-        toast('Ícone atualizado! Na tela inicial ele muda ao sair do app.', { type: 'info' });
+        toast('Ícone atualizado. Na tela inicial ele muda ao sair do app', { type: 'info' });
       }
     },
     'reset-appearance': (el, ctx) => {

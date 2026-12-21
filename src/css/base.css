@@ -17,16 +17,11 @@ body {
   min-height: 100dvh;
   overflow-x: clip;
   font-family: var(--font);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--text);
-  background:
-    radial-gradient(1200px 600px at 85% -10%, var(--bg-glow-1), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, var(--bg-glow-2), transparent 60%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: 'cv11', 'ss01';
 }
 
 h1, h2, h3, h4, p { margin: 0; }
@@ -38,40 +33,49 @@ svg { flex-shrink: 0; }
 [hidden] { display: none !important; }
 
 :focus-visible {
-  outline: 2px solid var(--primary-2);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
   border-radius: 6px;
 }
 
 ::selection { background: var(--primary-soft); }
 
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 10px; border: 2px solid var(--bg); }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 8px; border: 2px solid var(--bg); }
 
 kbd {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
   min-width: 18px;
   padding: 0 5px;
-  font: 600 11px/18px var(--font);
-  text-align: center;
+  font: 500 11px/1 system-ui, -apple-system, sans-serif;
   color: var(--text-2);
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   border-bottom-width: 2px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
+  vertical-align: middle;
 }
 
-.icon { width: 18px; height: 18px; }
-.icon--lg { width: 24px; height: 24px; }
+.icon { width: 16px; height: 16px; }
+.icon--lg { width: 20px; height: 20px; }
 
 .muted { color: var(--text-2); }
 .small { font-size: 12px; }
 .text-danger { color: var(--expense); }
-.link { color: var(--primary-2); font-size: 13px; font-weight: 600; }
+.link { color: var(--accent-ink); font-size: 13px; font-weight: 500; }
 .link:hover { text-decoration: underline; }
 
 /* valores monetários */
-.money { font-variant-numeric: tabular-nums; white-space: nowrap; transition: filter var(--t); }
+.money {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: filter var(--t);
+}
 .money--income { color: var(--income); }
 .money--expense { color: var(--expense); }
 .privacy .money { filter: blur(7px); user-select: none; }

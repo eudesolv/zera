@@ -13,14 +13,15 @@ export const APPEARANCE_CACHE_KEY = 'zera:appearance';
 
 export function cachedAppearance() {
   try {
-    return JSON.parse(localStorage.getItem(APPEARANCE_CACHE_KEY)) || {};
+    const parsed = JSON.parse(localStorage.getItem(APPEARANCE_CACHE_KEY));
+    return parsed?.v === 2 ? parsed : {};
   } catch {
     return {};
   }
 }
 
 /** SVG do glifo do logo (herda a cor do contêiner). */
-export const logoSvg = (iconId = cachedAppearance().appIcon) => iconGlyphSvg(normalizeIcon(iconId), { strokeWidth: 2.6 });
+export const logoSvg = (iconId = cachedAppearance().appIcon) => iconGlyphSvg(normalizeIcon(iconId), { strokeWidth: 2.2 });
 
 let lastKey = '';
 
@@ -46,7 +47,7 @@ export function applyAppearance({ accent, appIcon } = {}) {
   });
 
   try {
-    localStorage.setItem(APPEARANCE_CACHE_KEY, JSON.stringify({ accent: a, appIcon: ic, vars, favicon }));
+    localStorage.setItem(APPEARANCE_CACHE_KEY, JSON.stringify({ v: 2, accent: a, appIcon: ic, vars, favicon }));
   } catch { /* armazenamento cheio/indisponível */ }
 
   syncLauncherIcon(ic, a);

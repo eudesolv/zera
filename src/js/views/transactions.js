@@ -182,7 +182,7 @@ export const transactionsView = {
       <div class="toolbar card">
         <div class="search">
           ${icon('search')}
-          <input type="search" class="input" placeholder="Buscar por descrição ou observação..." value="${escapeHtml(filters.query)}" data-filter="query" aria-label="Buscar">
+          <input type="search" class="input" placeholder="Buscar" value="${escapeHtml(filters.query)}" data-filter="query" aria-label="Buscar">
         </div>
         <div class="segmented segmented--sm" role="radiogroup" aria-label="Tipo">
           ${[['all', 'Todos'], ['income', 'Entradas'], ['expense', 'Saídas'], ['future', `Futuros${futureCount ? ` (${futureCount})` : ''}`]].map(([v, l]) => `
@@ -207,7 +207,7 @@ export const transactionsView = {
       const tx = ctx.state.transactions.find((t) => t.id === el.dataset.id);
       if (!tx) return;
       ctx.store.updateTransaction(tx.id, { scheduled: false, date: ctx.today });
-      toast(`"${tx.description}" registrado como entrada hoje!`);
+      toast(`"${tx.description}" registrado como entrada hoje`);
     },
     'edit-tx': (el, ctx) => {
       const tx = ctx.state.transactions.find((t) => t.id === el.dataset.id);

@@ -18,7 +18,7 @@ import {
 function renderUpcoming(ctx) {
   const items = upcomingDues(ctx.state, ctx.today, 10).slice(0, 6);
   if (!items.length) {
-    return emptyState({ icon: 'checkCircle', title: 'Tudo em dia!', text: 'Nenhuma conta ou parcela vencendo nos próximos 10 dias.' });
+    return emptyState({ icon: 'checkCircle', title: 'Tudo em dia', text: 'Nenhuma conta ou parcela vencendo nos próximos 10 dias.' });
   }
   return `<ul class="list">${items.map((it) => `
     <li class="list-item">
@@ -61,7 +61,7 @@ function renderCategoryDonut(cats, { emptyIcon = 'scale', emptyTitle, emptyText 
   if (rest.length) top.push({ id: 'rest', label: 'Demais', color: '#475569', total: rest.reduce((a, c) => a + c.total, 0) });
   return `
     <div class="category-chart">
-      ${donutChart({ size: 184, thickness: 22, items: top.map((c) => ({ label: c.label, value: c.total, color: c.color })), centerTitle: 'Total', centerValue: formatMoney(total) })}
+      ${donutChart({ size: 176, thickness: 14, items: top.map((c) => ({ label: c.label, value: c.total, color: c.color })), centerTitle: 'Total', centerValue: formatMoney(total) })}
       <ul class="legend">${top.map((c) => `
         <li>
           <i style="--cat:${c.color}"></i>
@@ -93,13 +93,13 @@ export const dashboardView = {
     const welcome = isEmpty ? `
       <section class="card welcome">
         <div>
-          <h2>Bem-vindo ao Zera 👋</h2>
+          <h2>Organize suas contas no Zera</h2>
           <p>Registre entradas e saídas, controle contas mensais e veja exatamente quando seus parcelamentos chegam ao zero.
           Sua conta fica sincronizada automaticamente entre computador e celular.</p>
         </div>
         <div class="welcome__actions">
           ${button('Primeiro lançamento', { action: 'new-tx', ic: 'plus' })}
-          ${button('Ver com dados de exemplo', { action: 'load-sample', variant: 'ghost', ic: 'sparkles' })}
+          ${button('Ver com dados de exemplo', { action: 'load-sample', variant: 'ghost', ic: 'file' })}
         </div>
       </section>` : '';
 
@@ -113,16 +113,16 @@ export const dashboardView = {
           ${button('Saída', { action: 'new-expense', variant: 'soft-expense', ic: 'arrowDown' })}`,
       })}
       ${welcome}
-      <section class="stats stats--3">
+      <section class="stats stats--2">
         ${statCard({
-          label: 'Total em conta', icon: 'wallet', variant: totalMoney >= 0 ? 'primary' : 'danger',
+          label: 'Total em conta', icon: 'wallet', variant: totalMoney >= 0 ? 'primary' : 'danger', hero: true,
           value: money(totalMoney),
           footer: futureTotal > 0
-            ? `<span>Saldo da conta: ${money(checkingAccount)} (livre: ${money(balance)})</span><span>Cofrinho (à parte): ${money(piggy.balanceAtMonth)}</span>`
-            : `<span>Saldo da conta: ${money(checkingAccount)}</span><span>Cofrinho (à parte): ${money(piggy.balanceAtMonth)}</span>`,
+            ? `<span>Saldo da conta: ${money(checkingAccount)} (livre: ${money(balance)}) · Cofrinho: ${money(piggy.balanceAtMonth)}</span>`
+            : `<span>Saldo da conta: ${money(checkingAccount)} · Cofrinho (à parte): ${money(piggy.balanceAtMonth)}</span>`,
         })}
         ${statCard({
-          label: 'Cofrinho (guardado)', icon: 'piggy', variant: 'income',
+          label: 'Cofrinho (guardado)', icon: 'piggy', variant: 'income', hero: true,
           value: money(piggy.balance),
           footer: [
             piggy.goal > 0
@@ -133,6 +133,8 @@ export const dashboardView = {
               : '',
           ].filter(Boolean).join(''),
         })}
+      </section>
+      <section class="stats stats--4">
         ${statCard({
           label: 'Entradas do mês', icon: 'arrowUp', variant: 'income',
           value: money(summary.income),

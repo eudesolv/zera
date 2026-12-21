@@ -333,7 +333,7 @@ export function openPayMonthBillsForm(store, month, today = todayISO()) {
       store.payMonthBills(month, {
         date: requireText(data.date, 'a data'),
       });
-      toast(`Contas de ${monthLabel(month)} pagas e descontadas do saldo da conta!`);
+      toast(`Contas de ${monthLabel(month)} pagas e descontadas do saldo`);
     },
   });
 }
@@ -511,8 +511,8 @@ export function openPayMonthInstallmentsForm(store, month, today = todayISO()) {
       const hasNext = installmentsForMonth(store.getState(), nextMonth, today).some((x) => !x.paid);
       toast(
         hasNext
-          ? `Mensal de ${monthLabel(month)} quitado e descontado do saldo! Próximas parcelas somente em ${monthShort(nextMonth)}.`
-          : `🎉 Mensal de ${monthLabel(month)} quitado e descontado do saldo da conta!`,
+          ? `Mensal de ${monthLabel(month)} quitado. Próximas parcelas em ${monthShort(nextMonth)}`
+          : `Mensal de ${monthLabel(month)} quitado e descontado do saldo`,
       );
     },
   });
@@ -579,7 +579,7 @@ export function openPayCardForm(store, cardGroup, month, today = todayISO()) {
       store.payCardMonth(cardGroup.cardKey, month, {
         date: requireText(data.date, 'a data'),
       });
-      toast(`Cartão ${cardGroup.card.label} pago e descontado do saldo da conta!`);
+      toast(`Cartão ${cardGroup.card.label} pago e descontado do saldo`);
     },
   });
 }
@@ -622,8 +622,8 @@ export function openPayInstallmentForm(store, inst, today = todayISO(), { month 
       const remaining = info.remainingCount - 1;
       toast(
         remaining === 0
-          ? `🎉 ${inst.description} quitado e descontado do saldo da conta!`
-          : `Parcela de ${monthShort(parcelMonth)} paga e descontada do saldo! Faltam ${remaining}.`,
+          ? `${inst.description} quitado e descontado do saldo`
+          : `Parcela de ${monthShort(parcelMonth)} paga. Faltam ${remaining}`,
       );
     },
   });
@@ -761,7 +761,7 @@ export function openPiggyForm(store, { entry = null, type = 'deposit', date = to
           date: txDate,
           notes: data.notes,
         }, today);
-        toast('Valor transferido do saldo da conta para o cofrinho!');
+        toast('Valor transferido do saldo para o cofrinho');
         return;
       }
 
@@ -777,7 +777,7 @@ export function openPiggyForm(store, { entry = null, type = 'deposit', date = to
         toast('Movimentação do cofrinho atualizada.');
       } else {
         store.addPiggyEntry(payload);
-        toast(payload.type === 'deposit' ? 'Valor guardado no cofrinho!' : 'Retirada registrada no cofrinho.');
+        toast(payload.type === 'deposit' ? 'Valor guardado no cofrinho' : 'Retirada registrada no cofrinho');
       }
     },
   });
@@ -799,7 +799,7 @@ export function openPiggyGoalForm(store) {
         throw new Error('Informe um valor válido.');
       }
       store.setPiggyGoal(cents || 0);
-      toast(cents > 0 ? 'Meta do cofrinho atualizada!' : 'Meta removida.');
+      toast(cents > 0 ? 'Meta do cofrinho atualizada' : 'Meta removida');
     },
   });
 }

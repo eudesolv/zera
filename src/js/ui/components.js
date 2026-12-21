@@ -61,19 +61,18 @@ export function progressBar(value, { variant = '', label = '' } = {}) {
   </div>`;
 }
 
-export function statCard({ label, value, icon: ic, variant = '', footer = '' }) {
+export function statCard({ label, value, icon: _ic, variant = '', footer = '', hero = false }) {
   return `
-    <article class="stat stat--${variant}">
+    <article class="stat ${variant ? `stat--${variant}` : ''} ${hero ? 'stat--hero' : ''}">
       <div class="stat__head">
         <span class="stat__label">${escapeHtml(label)}</span>
-        <span class="stat__icon">${icon(ic)}</span>
       </div>
       <div class="stat__value">${value}</div>
       ${footer ? `<div class="stat__footer">${footer}</div>` : ''}
     </article>`;
 }
 
-export function emptyState({ icon: ic = 'sparkles', title, text = '', actions = '' }) {
+export function emptyState({ icon: ic = 'file', title, text = '', actions = '' }) {
   return `
     <div class="empty">
       <div class="empty__icon">${icon(ic)}</div>

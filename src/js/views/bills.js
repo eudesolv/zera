@@ -70,7 +70,7 @@ export const billsView = {
       <section class="stats stats--3">
         ${statCard({ label: 'Total do mês', icon: 'calendar', variant: 'primary', value: money(s.total), footer: `${s.count} conta(s)` })}
         ${statCard({ label: 'Já pago', icon: 'checkCircle', variant: 'income', value: money(s.paid), footer: `${progressBar(s.progress, { variant: 'success' })}<span>${Math.round(s.progress * 100)}% • ${s.paidCount} de ${s.count}</span>` })}
-        ${statCard({ label: 'A pagar', icon: 'clock', variant: s.overdueCount ? 'danger' : 'warning', value: money(s.pending), footer: s.overdueCount ? `<b class="text-danger">${s.overdueCount} vencida(s)</b>` : (s.pending ? 'Nada vencido' : 'Tudo pago! 🎉') })}
+        ${statCard({ label: 'A pagar', icon: 'clock', variant: s.overdueCount ? 'danger' : 'warning', value: money(s.pending), footer: s.overdueCount ? `<b class="text-danger">${s.overdueCount} vencida(s)</b>` : (s.pending ? 'Nada vencido' : 'Tudo pago neste mês') })}
       </section>
       <article class="card">
         <header class="card__header"><div><h2 class="card__title">Contas de ${monthLabel(ctx.month)}</h2><p class="card__subtitle">Ordenadas por vencimento</p></div></header>

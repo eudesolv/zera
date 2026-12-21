@@ -3,7 +3,7 @@
   "appName": "Zera",
   "webDir": "www",
   "android": {
-    "backgroundColor": "#0b0d17",
+    "backgroundColor": "#141415",
     "allowMixedContent": false
   },
   "plugins": {
