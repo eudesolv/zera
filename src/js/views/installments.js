@@ -290,7 +290,7 @@ export const installmentsView = {
           value: money(s.monthPending),
           footer: s.monthPending > 0
             ? (s.monthPaid > 0 ? `Total do mês: ${money(s.monthTotal)}` : `${plural(s.monthPendingCount, 'parcela')} neste mês`)
-            : (s.monthTotal ? `Mensal quitado (${money(s.monthTotal)})` : 'Nenhuma neste mês'),
+            : (s.monthTotal ? `<span>Mensal quitado (${money(s.monthTotal)})</span>` : 'Nenhuma neste mês'),
         })}
         ${statCard({
           label: 'Total que falta (geral)',

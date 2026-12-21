@@ -91,7 +91,7 @@ export const horizonView = {
           variant: 'income',
           value: `<span>${tl.lastEndMonth ? monthShort(tl.lastEndMonth) : '—'}</span>`,
           footer: tl.lastEndMonth
-            ? `Livre em <strong>${monthLabel(tl.freeMonth)}</strong>`
+            ? `<span>Livre em <strong>${monthLabel(tl.freeMonth)}</strong></span>`
             : 'Nenhum compromisso com prazo',
         })}
         ${statCard({

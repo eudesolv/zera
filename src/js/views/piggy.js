@@ -99,7 +99,7 @@ export const piggyView = {
           icon: 'wallet',
           variant: totalInAccount >= 0 ? 'primary' : 'danger',
           value: money(totalInAccount),
-          footer: `Saldo da conta: ${money(checkingBalance)} • Cofrinho: ${money(p.balance)}`,
+          footer: `<span>Saldo da conta: ${money(checkingBalance)} · Cofrinho: ${money(p.balance)}</span>`,
         })}
         ${statCard({
           label: 'Total guardado / retirado',

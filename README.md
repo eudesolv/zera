@@ -1,39 +1,90 @@
-# Zera
+<div align="center">
+  <img src="docs/assets/banner.png" alt="Zera — Controle financeiro pessoal" width="850" />
+</div>
 
-> Aplicativo de **controle financeiro pessoal** projetado com foco em simplicidade, privacidade e clareza sobre a evolução das finanças. Registre entradas e saídas, acompanhe contas mensais recorrentes, controle parcelamentos e visualize com precisão o mês em que suas dívidas serão quitadas.
+<br />
 
----
+<p align="center">
+  <a href="https://eudesolv.github.io/zera/"><img src="https://img.shields.io/badge/Web_App-Acessar_Zera-10b981?style=for-the-badge" alt="Web App" /></a>
+  &nbsp;
+  <a href="https://github.com/eudesolv/zera/releases/latest"><img src="https://img.shields.io/badge/Android-Baixar_APK-19191b?style=for-the-badge&logo=android&logoColor=10b981" alt="Baixar APK Android" /></a>
+</p>
 
-## Principais funcionalidades
+<p align="center">
+  <a href="https://github.com/eudesolv/zera/stargazers"><img src="https://badgen.net/github/stars/eudesolv/zera?icon=github" alt="GitHub stars" /></a>
+  &nbsp;
+  <a href="https://github.com/eudesolv/zera/releases/latest"><img src="https://badgen.net/github/release/eudesolv/zera?icon=github" alt="Latest release" /></a>
+  &nbsp;
+  <a href="https://github.com/eudesolv/zera/blob/main/LICENSE"><img src="https://badgen.net/github/license/eudesolv/zera?icon=github" alt="License" /></a>
+</p>
 
-- **Contas individuais com autenticação**:
-  - Cada usuário possui login e senha próprios, com acesso exclusivo aos seus registros financeiros.
-  - **Sessão persistente**: após o primeiro acesso, a autenticação permanece salva no dispositivo.
-  - **Perfil Administrador**: conta administrativa dedicada ao gerenciamento de usuários (listagem e remoção de contas cadastradas), sem acesso a saldos ou movimentações financeiras de terceiros.
-- **Visão geral (Dashboard)**: resumo do saldo mensal e acumulado, comparativo de entradas e saídas dos últimos 6 meses, distribuição de gastos por categoria, próximos vencimentos, lançamentos recentes e projeção resumida de quitação.
-- **Lançamentos**: registro ágil de entradas e saídas agrupadas por data, com busca textual e filtros por tipo e categoria.
-- **Contas mensais**: acompanhamento de despesas fixas recorrentes (com suporte opcional a mês de término para contratos temporários), indicadores de vencimento, progresso mensal e baixa automática nos lançamentos.
-- **Parcelamentos**: controle completo de compras parceladas e financiamentos por cartão ou à vista, exibindo parcelas restantes, saldo devedor total e projeção para os próximos 12 meses.
-- **Cofrinho**: área dedicada ao controle de reservas financeiras (depósitos, resgates e meta opcional), somada ao total disponível em conta sem interferir no cálculo de despesas.
-- **Horizonte de quitação ("Fim das contas")**: gráfico de área com a redução gradual de parcelas e contratos até o mês de quitação total, acompanhado de linhas do tempo individuais por compromisso.
-- **Privacidade, Nuvem, Aparência e Backup**:
-  - **Sincronização em nuvem**: os mesmos dados ficam disponíveis em tempo real entre computador e celular, protegidos por criptografia de senhas (`bcrypt`) e políticas de segurança em nível de linha (RLS).
-  - **Personalização de aparência**: em **Configurações → Aparência**, é possível escolher a cor de destaque do aplicativo (predefinida ou personalizada) e o ícone exibido na interface (no Android, o ícone da tela inicial também é atualizado).
-  - **Modo privacidade** (atalho `P`): oculta todos os valores monetários exibidos na tela.
-  - **Temas claro e escuro**: alternância rápida com persistência automática.
-  - **Backup e exportação**: exportação e importação completa em `.json`, além de exportação de lançamentos em `.csv` compatível com planilhas.
+## Previews
 
----
-
-## Versão Android (APK)
-
-O **Zera** também está disponível como aplicativo nativo para Android, utilizando exatamente a mesma base de dados em nuvem da versão web.
-
-- **Download**: acesse a seção [**Releases**](https://github.com/eudesolv/zera/releases/latest) e baixe o arquivo `Zera.apk` para instalar no seu dispositivo Android.
+| | |
+|---|---|
+| ![Visão geral — tema escuro](docs/assets/previews/preview_1.png) | ![Visão geral — tema claro](docs/assets/previews/preview_2.png) |
+| ![Horizonte até zerar as contas](docs/assets/previews/preview_3.png) | ![Controle de parcelamentos por cartão](docs/assets/previews/preview_4.png) |
 
 ---
 
-## Atalhos de teclado (versão web)
+> [!TIP]
+> **Acesse direto no navegador:** a versão web é publicada automaticamente em **[eudesolv.github.io/zera](https://eudesolv.github.io/zera/)**, sem instalação e com sincronização automática entre computador e celular.
+
+> [!IMPORTANT]
+> **Versão Android nativa:** baixe o arquivo **`Zera.apk`** mais recente em **[Releases](https://github.com/eudesolv/zera/releases/latest)**. Ele utiliza exatamente a mesma conta e banco em nuvem (Supabase) da versão web.
+
+---
+
+## O que o Zera resolve
+
+O **Zera** é um controle financeiro pessoal multi-contas focado em clareza sobre o caixa atual e previsibilidade de quando as dívidas chegam a zero.
+
+- **Visão geral**: posição consolidada (`Total em conta` + `Cofrinho`), fluxo mensal (`Entradas`, `Saídas`, `Contas do mês`, `Parcelas restantes`), gráfico comparativo de 6 meses, distribuição por categoria (dinheiro/Pix vs. cartão) e próximos vencimentos.
+- **Lançamentos**: entradas, saídas e **entradas futuras agendadas** agrupadas por dia, com busca e filtros por tipo e categoria.
+- **Contas mensais**: despesas fixas recorrentes (com término opcional), indicadores de vencimento, progresso mensal e baixa integrada aos lançamentos.
+- **Parcelamentos**: gestão por cartão de crédito ou à vista, pagamento mensal individual, por cartão ou do mês inteiro, ocultando automaticamente o que já foi quitado no período e projetando os próximos 12 meses.
+- **Cofrinho**: reserva separada dos gastos do mês, com depósitos, retiradas, transferências diretas do saldo e meta opcional.
+- **Fim das contas (Horizonte)**: curva de queda mês a mês mostrando o ponto exato de **zero dívidas** e linha do tempo de encerramento por compromisso.
+
+---
+
+## Privacidade, nuvem e aparência
+
+> [!NOTE]
+> As contas são isoladas por usuário com hash de senha (`bcrypt`) e políticas de Row Level Security (RLS) no Supabase. O perfil administrativo gerencia apenas o cadastro de contas, sem acesso a saldos ou lançamentos de terceiros.
+
+- **Sincronização automática PC ↔ Celular**: alterações locais são sincronizadas em segundo plano com o Supabase e atualizadas ao retornar para a aba ou aplicativo.
+- **Modo privacidade** (`P`): borra todos os valores monetários e eixos dos gráficos na tela.
+- **Temas Grafite e Papel quente**: alternância instantânea entre tema escuro e claro com persistência por conta.
+- **Aparência personalizável**: escolha a cor de destaque e o ícone do aplicativo em **Configurações → Aparência** (no Android, também altera o ícone do launcher via `AppIconPlugin`).
+- **Backup e exportação**: exportação e restauração completa em `.json`, além de exportação de lançamentos em `.csv` compatível com Excel e Google Sheets.
+
+---
+
+## Rodando localmente
+
+O projeto web não utiliza bundler nem dependências de runtime — HTML, CSS e ES Modules puros.
+
+```bash
+# Iniciar servidor de desenvolvimento local (http://localhost:3000)
+npm run dev
+
+# Executar suíte de testes (Node >= 24)
+npm test
+
+# Gerar pasta estática www/ para empacotamento
+npm run build:web
+
+# Gerar ícones nativos Android e sincronizar com Capacitor
+npm run android:sync
+```
+
+> [!NOTE]
+> Os detalhes de estrutura de estado, cálculo em centavos inteiros e vínculo entre contas, parcelas e lançamentos estão documentados em [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## Atalhos de teclado
 
 | Tecla | Ação |
 | :---: | :--- |
