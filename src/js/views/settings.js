@@ -3,17 +3,14 @@
  */
 import {
   ACCENTS,
-  APP_ICONS,
   DEFAULT_ACCENT,
   DEFAULT_ICON,
-  iconGlyphSvg,
   isHexColor,
   normalizeAccent,
-  normalizeIcon,
   resolveAccent,
 } from '../config/appearance.js';
 import { getCategory } from '../config/categories.js';
-import { canChangeLauncherIcon, canControlScreenshots, saveTextFile } from '../platform.js';
+import { canControlScreenshots, saveTextFile } from '../platform.js';
 import { sortTransactions } from '../services/finance.js?v=4.4';
 import { button, pageHeader } from '../ui/components.js';
 import { field } from '../ui/forms.js';
@@ -54,11 +51,9 @@ const toggle = (action, on, label) => `
 
 function renderAppearanceCard(settings) {
   const activeAccent = normalizeAccent(settings.accent);
-  const activeIcon = normalizeIcon(settings.appIcon);
   const resolved = resolveAccent(activeAccent);
   const isCustomColor = isHexColor(activeAccent);
-  const isDefault = activeAccent === DEFAULT_ACCENT && activeIcon === DEFAULT_ICON;
-  const nativeIcon = canChangeLauncherIcon();
+  const isDefault = activeAccent === DEFAULT_ACCENT;
 
   const swatches = ACCENTS.map((a) => {
     const selected = activeAccent === a.id;
@@ -75,26 +70,12 @@ function renderAppearanceCard(settings) {
       </button>`;
   }).join('');
 
-  const iconChoices = APP_ICONS.map((ic) => {
-    const selected = activeIcon === ic.id;
-    return `
-      <button type="button"
-        class="icon-choice ${selected ? 'is-selected' : ''}"
-        data-action="set-app-icon"
-        data-icon-id="${ic.id}"
-        aria-label="Ícone ${ic.label}"
-        aria-pressed="${selected}">
-        <span class="icon-choice__badge">${iconGlyphSvg(ic.id, { strokeWidth: 2 })}</span>
-        <span class="icon-choice__label">${ic.label}</span>
-      </button>`;
-  }).join('');
-
   return `
     <article class="card">
       <header class="card__header">
         <div>
           <h2 class="card__title">Aparência</h2>
-          <p class="card__subtitle">Personalize a cor de destaque e o ícone do aplicativo${nativeIcon ? ' (também atualiza o ícone na tela inicial do celular)' : ''}.</p>
+          <p class="card__subtitle">Personalize a cor de destaque do aplicativo.</p>
         </div>
         ${!isDefault ? button('Restaurar padrão', { action: 'reset-appearance', variant: 'ghost' }) : ''}
       </header>
@@ -113,14 +94,6 @@ function renderAppearanceCard(settings) {
             <span class="color-swatch__plus">${isCustomColor ? icon('check') : icon('plus')}</span>
           </label>
         </div>
-      </div>
-
-      <div class="appearance-block">
-        <div class="appearance-block__head">
-          <strong>Ícone do aplicativo</strong>
-          <span class="muted">${nativeIcon ? 'Na tela inicial, a troca aplica ao sair do app' : 'Exibido no menu, login e aba do navegador'}</span>
-        </div>
-        <div class="icon-choices">${iconChoices}</div>
       </div>
     </article>`;
 }
@@ -250,12 +223,6 @@ export const settingsView = {
     },
     'pick-custom-accent': (el, ctx) => {
       ctx.store.updateSettings({ accent: normalizeAccent(el.value) });
-    },
-    'set-app-icon': (el, ctx) => {
-      ctx.store.updateSettings({ appIcon: normalizeIcon(el.dataset.iconId) });
-      if (canChangeLauncherIcon()) {
-        toast('Ícone atualizado. Na tela inicial ele muda ao sair do app', { type: 'info' });
-      }
     },
     'reset-appearance': (el, ctx) => {
       ctx.store.updateSettings({ accent: DEFAULT_ACCENT, appIcon: DEFAULT_ICON });

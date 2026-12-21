@@ -47,7 +47,7 @@
 .sidebar-reopen { flex-shrink: 0; }
 .sidebar-toggle .icon,
 .sidebar-reopen .icon { width: 17px; height: 17px; }
-.sidebar-reopen { display: none; }
+.topbar .sidebar-reopen { display: none; }
 
 @media (min-width: 901px) {
   html.sidebar-collapsed .app {
@@ -61,7 +61,7 @@
     visibility: hidden;
     pointer-events: none;
   }
-  html.sidebar-collapsed .sidebar-reopen {
+  html.sidebar-collapsed .topbar .sidebar-reopen {
     display: grid;
   }
 }

@@ -22,7 +22,7 @@ import { dashboardView } from './views/dashboard.js?v=4.5';
 import { horizonView } from './views/horizon.js?v=4.4';
 import { installmentsView } from './views/installments.js?v=4.4';
 import { piggyView } from './views/piggy.js?v=4.4';
-import { settingsView } from './views/settings.js?v=4.4';
+import { settingsView } from './views/settings.js?v=4.5';
 import { transactionsView } from './views/transactions.js?v=4.4';
 
 const ROUTES = {
