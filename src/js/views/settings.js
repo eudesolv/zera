@@ -20,7 +20,7 @@ import { logoSvg } from '../ui/theme.js?v=4.5';
 import { toast } from '../ui/toast.js';
 import { escapeHtml, todayISO } from '../utils.js';
 
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.0';
 
 function toCSV(transactions) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
