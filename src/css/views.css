@@ -291,42 +291,6 @@
 }
 .color-swatch--custom.is-selected .color-swatch__plus { background: transparent; }
 
-.icon-choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 8px;
-}
-.icon-choice {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 8px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  cursor: pointer;
-  transition: border-color var(--t-fast), background-color var(--t-fast);
-}
-.icon-choice:hover { border-color: var(--border-strong); }
-.icon-choice.is-selected {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-}
-.icon-choice__badge {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  color: var(--text);
-}
-.icon-choice__badge svg { width: 20px; height: 20px; }
-.icon-choice__label { font-size: 12px; font-weight: 500; color: var(--text-2); }
-.icon-choice.is-selected .icon-choice__label { color: var(--text); }
-
 .about__logo { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; color: var(--text-2); }
 .about__logo svg { width: 16px; height: 16px; }
 

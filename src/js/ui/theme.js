@@ -4,7 +4,7 @@
  * Android — o ícone da tela inicial.
  */
 import {
-  accentCssVars, appIconSvg, iconGlyphSvg, normalizeAccent, normalizeIcon,
+  DEFAULT_ICON, accentCssVars, appIconSvg, iconGlyphSvg, normalizeAccent,
 } from '../config/appearance.js';
 import { syncLauncherIcon } from '../platform.js';
 
@@ -21,14 +21,14 @@ export function cachedAppearance() {
 }
 
 /** SVG do glifo do logo (herda a cor do contêiner). */
-export const logoSvg = (iconId = cachedAppearance().appIcon) => iconGlyphSvg(normalizeIcon(iconId), { strokeWidth: 2.2 });
+export const logoSvg = () => iconGlyphSvg(DEFAULT_ICON, { strokeWidth: 2.2 });
 
 let lastKey = '';
 
 /** Aplica a aparência; retorna `true` se algo mudou. */
-export function applyAppearance({ accent, appIcon } = {}) {
+export function applyAppearance({ accent } = {}) {
   const a = normalizeAccent(accent);
-  const ic = normalizeIcon(appIcon);
+  const ic = DEFAULT_ICON;
   const key = `${a}|${ic}`;
   if (key === lastKey) return false;
   lastKey = key;

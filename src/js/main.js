@@ -11,7 +11,7 @@ import { createStore, storageKeyForUser } from './store.js?v=4.4';
 import { openTransactionForm } from './ui/dialogs.js?v=4.4';
 import { icon } from './ui/icons.js';
 import { confirmDialog } from './ui/modal.js';
-import { applyAppearance, cachedAppearance } from './ui/theme.js';
+import { applyAppearance, cachedAppearance } from './ui/theme.js?v=4.5';
 import { toast } from './ui/toast.js';
 import {
   addMonths, escapeHtml, monthKey, monthLabel, todayISO,

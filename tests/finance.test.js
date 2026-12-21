@@ -15,6 +15,7 @@ import { adminView } from '../src/js/views/auth.js';
 import { dashboardView } from '../src/js/views/dashboard.js';
 import { installmentsView } from '../src/js/views/installments.js';
 import { piggyView } from '../src/js/views/piggy.js';
+import { settingsView } from '../src/js/views/settings.js';
 import {
   accountBalance,
   balanceUntil,
@@ -622,6 +623,12 @@ test('personalização de cor e ícone persiste no store e resolve variações A
   store.replaceAll(JSON.parse(store.exportJSON()));
   assert.equal(store.getState().settings.accent, DEFAULT_ACCENT);
   assert.equal(store.getState().settings.appIcon, DEFAULT_ICON);
+
+  // Tela de Configurações não exibe mais a opção de escolher ícone do aplicativo
+  const auth = createAuth(memoryStorage());
+  const settingsHtml = settingsView.render({ auth, state: store.getState() });
+  assert.doesNotMatch(settingsHtml, /Ícone do aplicativo/);
+  assert.doesNotMatch(settingsHtml, /data-action="set-app-icon"/);
 });
 
 test('transferência do saldo da conta para o cofrinho desconta do saldo sem contar como gasto', () => {

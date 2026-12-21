@@ -16,7 +16,7 @@ import { button, pageHeader } from '../ui/components.js';
 import { field } from '../ui/forms.js';
 import { icon } from '../ui/icons.js';
 import { confirmDialog, openModal } from '../ui/modal.js';
-import { logoSvg } from '../ui/theme.js';
+import { logoSvg } from '../ui/theme.js?v=4.5';
 import { toast } from '../ui/toast.js';
 import { escapeHtml, todayISO } from '../utils.js';
 
@@ -164,7 +164,7 @@ export const settingsView = {
         ${settingRow({ ic: 'trash', title: 'Apagar todos os dados', text: 'Remove permanentemente lançamentos, contas e parcelamentos.', control: button('Apagar tudo', { action: 'reset', variant: 'danger' }) })}
       </article>
 
-      <p class="about"><span class="about__logo" data-app-logo>${logoSvg(state.settings.appIcon)}</span> Zera v${APP_VERSION} • Sincronizado na nuvem entre computador e celular.</p>`;
+      <p class="about"><span class="about__logo" data-app-logo>${logoSvg()}</span> Zera v${APP_VERSION} • Sincronizado na nuvem entre computador e celular.</p>`;
   },
 
   actions: {
