@@ -637,11 +637,11 @@ test('transferência do saldo da conta para o cofrinho desconta do saldo sem con
   store.addTransaction({ type: 'income', description: 'Salário', amount: 250000, category: 'salario', date: '2026-12-05' });
   assert.equal(accountBalance(store.getState(), '2026-12', today), 250000);
 
-  // Com saldo disponível: botão aparece tanto no cofrinho quanto no dashboard
+  // Com saldo disponível: botão aparece no cofrinho, mas não no card do dashboard
   const piggyHtmlWithBalance = piggyView.render({ state: store.getState(), today });
   assert.match(piggyHtmlWithBalance, /data-action="transfer-from-balance"/);
   const dashHtmlWithBalance = dashboardView.render({ state: store.getState(), month: '2026-12', today });
-  assert.match(dashHtmlWithBalance, /data-action="transfer-to-piggy"/);
+  assert.doesNotMatch(dashHtmlWithBalance, /data-action="transfer-to-piggy"/);
 
   // Não permite transferir mais do que o saldo disponível
   assert.throws(() => store.transferToPiggy({ amount: 300000, date: today }, today), /insuficiente/i);

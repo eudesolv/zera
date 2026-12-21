@@ -18,7 +18,7 @@ import {
 } from './utils.js';
 import { adminView, bindAuthScreen, renderAuthScreen } from './views/auth.js?v=4.1';
 import { billsView } from './views/bills.js?v=4.4';
-import { dashboardView } from './views/dashboard.js?v=4.4';
+import { dashboardView } from './views/dashboard.js?v=4.5';
 import { horizonView } from './views/horizon.js?v=4.4';
 import { installmentsView } from './views/installments.js?v=4.4';
 import { piggyView } from './views/piggy.js?v=4.4';
@@ -229,10 +229,28 @@ function render() {
 /* Eventos                                                             */
 /* ------------------------------------------------------------------ */
 
+const SIDEBAR_STORAGE_KEY = 'zera:sidebar-collapsed';
+
+function syncSidebarToggleUI() {
+  const collapsed = document.documentElement.classList.contains('sidebar-collapsed');
+  document.querySelectorAll('[data-action="toggle-sidebar"]').forEach((btn) => {
+    btn.setAttribute('aria-expanded', String(!collapsed));
+  });
+}
+
+function toggleSidebar() {
+  const collapsed = document.documentElement.classList.toggle('sidebar-collapsed');
+  try {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0');
+  } catch { /* ignora */ }
+  syncSidebarToggleUI();
+}
+
 const GLOBAL_ACTIONS = {
   'prev-month': () => setMonth(addMonths(currentMonth, -1)),
   'next-month': () => setMonth(addMonths(currentMonth, 1)),
   'today-month': () => setMonth(monthKey()),
+  'toggle-sidebar': toggleSidebar,
   'toggle-theme': () => store.updateSettings({ theme: store.getState().settings.theme === 'dark' ? 'light' : 'dark' }),
   'toggle-privacy': () => store.updateSettings({ privacy: !store.getState().settings.privacy }),
   'quick-add': () => openTransactionForm(store, { date: context().defaultDate() }),
@@ -289,6 +307,7 @@ window.addEventListener('hashchange', () => {
 });
 
 setupBackButton();
+syncSidebarToggleUI();
 store.subscribe((_state, meta) => {
   render();
   if (!meta?.remote) scheduleCloudPush();
