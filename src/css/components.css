@@ -490,7 +490,7 @@ input[type='date'].input, input[type='month'].input { cursor: pointer; }
 @keyframes toast-out { to { opacity: 0; transform: translateX(16px); } }
 
 @media (max-width: 900px) {
-  .toasts { left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); align-items: center; }
+  .toasts { left: 12px; right: 12px; bottom: calc(88px + env(safe-area-inset-bottom)); align-items: center; }
 }
 
 /* ---------- Gráficos ---------- */

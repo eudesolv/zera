@@ -9,6 +9,7 @@ import { setupBackButton, syncScreenSecurity, syncSystemBars } from './platform.
 import { createAuth } from './services/auth.js?v=4.4';
 import { createStore, storageKeyForUser } from './store.js?v=4.4';
 import { openTransactionForm } from './ui/dialogs.js?v=4.4';
+import { setupBottomNav } from './ui/bottom-nav.js?v=1.0';
 import { icon } from './ui/icons.js';
 import { confirmDialog } from './ui/modal.js';
 import { applyAppearance, cachedAppearance } from './ui/theme.js?v=4.5';
@@ -48,6 +49,7 @@ const store = createStore(
 const appShell = document.querySelector('.app');
 const authHost = document.getElementById('auth-root');
 const viewEl = document.getElementById('view');
+const bottomNav = setupBottomNav(document.querySelector('.bottom-nav'));
 let currentMonth = sessionStorage.getItem('zera:month') || monthKey();
 let syncTimer = null;
 
@@ -175,6 +177,7 @@ function renderChrome(view, authCtx) {
     if (active) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  bottomNav.sync({ animate: true });
 
   document.querySelectorAll('[data-admin-only]').forEach((el) => {
     el.hidden = !authCtx.isAdmin;
@@ -223,6 +226,7 @@ function render() {
   applySettings(ctx.state.settings);
   renderChrome(view, authCtx);
   viewEl.innerHTML = view.render(ctx);
+  bottomNav.sync({ animate: false });
 }
 
 /* ------------------------------------------------------------------ */
