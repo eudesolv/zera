@@ -165,8 +165,8 @@ export const dashboardView = {
             { name: 'Entradas', className: 'is-income', values: series.map((s) => s.income) },
             { name: 'Saídas', className: 'is-expense', values: series.map((s) => s.expense) },
           ],
-          width: 960,
-          height: 150,
+          width: 640,
+          height: 175,
           highlight: series.length - 1,
           className: 'chart--compact',
         })}

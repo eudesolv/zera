@@ -84,7 +84,7 @@ export const horizonView = {
           ${button('Nova conta', { action: 'new-bill', ic: 'plus' })}`,
       })}
 
-      <section class="stats">
+      <section class="stats stats--4">
         ${statCard({
           label: 'Última conta acaba em',
           icon: 'flag',

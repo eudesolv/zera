@@ -104,10 +104,10 @@ export function donutChart({ items, size = 200, thickness = 24, centerTitle = ''
  * @param {number[]} [o.secondaryValues]  linha tracejada opcional (ex.: total com contas fixas contínuas)
  * @param {number} [o.zeroIndex]  índice onde zera pela 1ª vez (marca bandeira de quitação)
  */
-export function areaRunwayChart({ labels, values, secondaryValues = null, height = 250, zeroIndex = -1 }) {
-  const W = 720;
+export function areaRunwayChart({ labels, values, secondaryValues = null, height = 225, zeroIndex = -1 }) {
+  const W = 580;
   const H = height;
-  const pad = { top: 24, right: 20, bottom: 34, left: 68 };
+  const pad = { top: 28, right: 18, bottom: 32, left: 62 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
   const allVals = secondaryValues ? [...values, ...secondaryValues] : values;
@@ -119,7 +119,7 @@ export function areaRunwayChart({ labels, values, secondaryValues = null, height
   const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
     const gy = yAt(max * f);
     return `<line class="chart__grid" x1="${pad.left}" x2="${W - pad.right}" y1="${gy}" y2="${gy}"/>
-      <text class="chart__axis" x="${pad.left - 10}" y="${gy + 4}" text-anchor="end">${escapeHtml(formatMoneyCompact(max * f))}</text>`;
+      <text class="chart__axis" x="${pad.left - 8}" y="${gy + 4}" text-anchor="end">${escapeHtml(formatMoneyCompact(max * f))}</text>`;
   }).join('');
 
   const pts = values.map((v, i) => [xAt(i), yAt(v)]);
@@ -136,7 +136,7 @@ export function areaRunwayChart({ labels, values, secondaryValues = null, height
   }
 
   // evita sobrepor rótulos quando o horizonte é longo (ex.: 24-48 meses)
-  const labelStride = Math.max(1, Math.ceil(labels.length / 10));
+  const labelStride = Math.max(1, Math.ceil(labels.length / 8));
   const xLabels = labels.map((lb, i) => {
     if (i % labelStride !== 0 && i !== labels.length - 1 && i !== zeroIndex) return '';
     return `<text class="chart__label ${i === zeroIndex ? 'is-free' : ''}" x="${xAt(i)}" y="${H - 8}" text-anchor="middle">${escapeHtml(lb)}</text>`;
@@ -151,10 +151,12 @@ export function areaRunwayChart({ labels, values, secondaryValues = null, height
 
   const flag = zeroIndex >= 0 && zeroIndex < pts.length ? (() => {
     const [fx, fy] = pts[zeroIndex];
+    const badgeX = Math.min(W - pad.right - 44, Math.max(pad.left + 44, fx)) - fx;
+    const lineH = Math.min(36, Math.max(16, fy - pad.top + 8));
     return `<g class="chart__milestone" transform="translate(${fx}, ${fy})">
-      <line x1="0" y1="0" x2="0" y2="${-Math.min(38, fy - pad.top + 8)}" stroke="var(--income)" stroke-width="1.5" stroke-dasharray="3 3"/>
-      <rect x="-44" y="-44" width="88" height="22" rx="6" fill="var(--income)"/>
-      <text x="0" y="-29" text-anchor="middle" fill="var(--income-fg)" font-family="var(--font-mono)" font-size="11" font-weight="500">Zero dívidas</text>
+      <line x1="0" y1="0" x2="${badgeX}" y2="${-lineH + 14}" stroke="var(--income)" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <rect x="${badgeX - 44}" y="${-lineH - 8}" width="88" height="22" rx="6" fill="var(--income)"/>
+      <text x="${badgeX}" y="${-lineH + 7}" text-anchor="middle" fill="var(--income-fg)" font-family="var(--font-mono)" font-size="11" font-weight="500">Zero dívidas</text>
     </g>`;
   })() : '';
 

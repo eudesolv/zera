@@ -196,6 +196,7 @@
 
 .month-picker { display: flex; align-items: center; gap: 4px; }
 .month-picker__label { min-width: 156px; text-align: center; font-weight: 500; font-size: 14px; }
+.month-picker__short { display: none; }
 
 .view {
   width: 100%;
@@ -239,16 +240,16 @@
   .topbar {
     width: 100%;
     height: auto;
-    min-height: 56px;
-    padding: calc(8px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
-    gap: 8px;
+    min-height: 54px;
+    padding: calc(8px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    gap: 6px;
   }
   .topbar .icon-btn { width: 32px; height: 32px; flex-shrink: 0; }
-  .topbar__actions { gap: 4px; }
+  .topbar__actions { gap: 2px; }
   .month-picker { flex: 1; min-width: 0; justify-content: center; gap: 2px; }
   .month-picker__label {
     min-width: 0;
-    font-size: 14px;
+    font-size: 13.5px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -426,6 +427,19 @@
   .bottom-nav__fab .icon { width: 20px; height: 20px; }
 }
 
-@media (max-width: 420px) {
-  .month-picker .chip { display: none; }
+@media (max-width: 480px) {
+  .month-picker__full { display: none; }
+  .month-picker__short { display: inline; }
+  .month-picker .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 400px) {
+  .topbar .icon-btn { width: 30px; height: 30px; }
+  .brand--mobile .brand__logo { width: 30px; height: 30px; }
 }

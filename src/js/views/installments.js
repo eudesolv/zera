@@ -282,7 +282,7 @@ export const installmentsView = {
           ${button('Novo parcelamento', { action: 'new-inst', ic: 'plus' })}`,
       })}
       ${renderMonthBillCard(s, nextInfo, ctx)}
-      <section class="stats">
+      <section class="stats stats--4">
         ${statCard({
           label: `Mensal de ${monthShort(month)}`,
           icon: 'calendar',
@@ -330,8 +330,8 @@ export const installmentsView = {
           ${barChart({
             labels: projection.map((p) => monthShort(p.month)),
             series: [{ name: 'Parcelas', className: 'is-violet', values: projection.map((p) => p.total) }],
-            width: 960,
-            height: 140,
+            width: 640,
+            height: 170,
             highlight: 0,
             className: 'chart--compact',
           })}

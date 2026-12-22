@@ -86,7 +86,7 @@ export const piggyView = {
           ${button('Retirar', { action: 'withdraw', variant: 'soft-expense', ic: 'arrowDown' })}`,
       })}
 
-      <section class="stats">
+      <section class="stats stats--4">
         ${statCard({
           label: 'Total no cofrinho',
           icon: 'piggy',

@@ -15,7 +15,7 @@ import { confirmDialog } from './ui/modal.js';
 import { applyAppearance, cachedAppearance } from './ui/theme.js?v=4.5';
 import { toast } from './ui/toast.js';
 import {
-  addMonths, escapeHtml, monthKey, monthLabel, todayISO,
+  addMonths, escapeHtml, monthKey, monthLabel, monthShort, todayISO,
 } from './utils.js';
 import { adminView, bindAuthScreen, renderAuthScreen } from './views/auth.js?v=4.1';
 import { billsView } from './views/bills.js?v=4.4';
@@ -196,7 +196,8 @@ function renderChrome(view, authCtx) {
 
   const picker = document.getElementById('month-picker');
   picker.hidden = !view.usesMonth;
-  document.getElementById('month-label').textContent = monthLabel(currentMonth);
+  const labelEl = document.getElementById('month-label');
+  labelEl.innerHTML = `<span class="month-picker__full">${escapeHtml(monthLabel(currentMonth))}</span><span class="month-picker__short">${escapeHtml(monthShort(currentMonth))}</span>`;
   document.getElementById('month-today').hidden = currentMonth === monthKey();
   document.title = `${view.title} • Zera`;
 }

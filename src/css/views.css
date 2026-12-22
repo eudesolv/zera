@@ -408,26 +408,119 @@
   .page-actions .btn { flex: 1 1 auto; padding: 0 12px; font-size: 13px; min-width: 0; }
   .toolbar .segmented--sm span { padding: 0 8px; font-size: 12px; }
   .card { padding: 16px; }
-  .stats, .stats--3, .stats--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .card__header { gap: 10px; margin-bottom: 14px; }
+  .card__header > div { flex: 1 1 100%; }
+  .check--inline { width: 100%; white-space: normal; align-items: flex-start; }
+  .check--inline .check__label { white-space: normal; line-height: 1.35; }
+  .stats, .stats--3, .stats--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .stats--2 { grid-template-columns: 1fr; }
-  .stats .stat:first-child { grid-column: 1 / -1; }
+  .stats .stat:first-child { grid-column: auto; }
   .stats--2 .stat { grid-column: 1 / -1; }
-  .stats--3 .stat:first-child, .stats--4 .stat:first-child { grid-column: auto; }
-  .stat { padding: 14px 16px; min-width: 0; }
+  .stats--3 .stat:first-child,
+  .stats:has(> .stat:nth-child(odd):last-child) > .stat:first-child { grid-column: 1 / -1; }
+  .stats--4 .stat:first-child,
+  .stats:has(> .stat:nth-child(even):last-child) > .stat:first-child { grid-column: auto; }
+  .stat { padding: 14px; min-width: 0; }
   .stat--hero { padding: 16px; }
-  .stat__value { font-size: clamp(17px, 4.6vw, 20px); overflow: hidden; text-overflow: ellipsis; }
+  .stat__value { font-size: clamp(16px, 4.5vw, 20px); overflow: hidden; text-overflow: ellipsis; }
   .stat--hero .stat__value { font-size: clamp(22px, 5.5vw, 26px); }
   .stat__footer { font-size: 12px; }
   .summary-bar { grid-template-columns: repeat(2, 1fr); }
-  .inst-grid { grid-template-columns: 1fr; }
+  .category-chart { flex-direction: column; gap: 18px; }
+  .legend { min-width: 0; flex: 0 0 auto; width: 100%; }
+  .legend .money { min-width: 72px; }
+  .chart--compact { max-height: none; }
+  .chart__axis, .chart__label { font-size: 12.5px; }
+  .inst-grid { grid-template-columns: 1fr; gap: 12px; }
+  .inst-card { padding: 16px; gap: 14px; }
   .inst-card__details { grid-template-columns: repeat(2, 1fr); }
-  .month-bill-card__pay { width: 100%; justify-content: space-between; margin-left: 0; }
+  .inst-card__actions { width: 100%; margin-left: 0; justify-content: flex-end; }
+  .inst-card__actions .btn { flex: 1 1 auto; }
+  .month-bill-card { gap: 14px; }
+  .month-bill-card__info { min-width: 0; width: 100%; align-items: flex-start; }
+  .month-bill-card__pay { width: 100%; justify-content: space-between; margin-left: 0; padding-top: 12px; border-top: 1px solid var(--border); gap: 12px; }
   .month-bill-card__total { align-items: flex-start; }
   .month-bill-card__actions { width: 100%; }
   .month-bill-card__actions .btn { flex: 1 1 auto; }
-  .list-item { gap: 10px; flex-wrap: wrap; }
-  .list-item--bill .list-item__actions, .list-item--tx .list-item__actions { min-width: 0; width: 100%; justify-content: flex-end; }
-  .list-item--tx .list-item__actions { width: auto; }
+  .runway-row { padding: 12px; gap: 10px; }
+  .runway-row__info { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: start; gap: 8px 12px; }
+  .runway-row__text { min-width: 0; }
+  .runway-row__end { grid-column: 2; margin-left: 0; justify-self: start; }
+  .list--card .list-item { padding: 12px 10px; }
+  .list-item {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .list-item .cat-icon { grid-column: 1; grid-row: 1; align-self: start; }
+  .list-item__main { grid-column: 2; grid-row: 1; min-width: 0; }
+  .list-item__main strong,
+  .list-item__main .muted { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .list-item__end { grid-column: 3; grid-row: 1; align-self: start; }
+  .list-item:has(.list-item__end .badge) .list-item__end { display: contents; }
+  .list-item:has(.list-item__end .badge) .list-item__end > .money {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    align-self: start;
+  }
+  .list-item:has(.list-item__end .badge) .list-item__end > .badge {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    align-self: center;
+  }
+  .list-item > .btn {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
+    align-self: center;
+  }
+  .list-item__actions,
+  .card-summary-item .list-item__actions,
+  .list-item--bill .list-item__actions {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    min-width: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .list-item--tx:not(:has(.badge)) .cat-icon,
+  .list-item--tx:not(:has(.badge)) .list-item__main {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+  .list-item--tx:not(:has(.badge)) .list-item__end {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: end;
+  }
+  .list-item--tx:not(:has(.badge)) .list-item__actions {
+    grid-column: 3;
+    grid-row: 2;
+    width: auto;
+    min-width: 0;
+    justify-content: flex-end;
+    align-self: start;
+    opacity: 1;
+  }
+  .list-item--tx:not(:has(.badge)) .list-item__actions .icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .list-item--bill .list-item__actions .icon-btn { opacity: 1; }
+  .list-item--bill:has(.list-item__end .badge) .list-item__end > .badge {
+    grid-column: 2 / -1;
+  }
+  .list-item--bill:has(.list-item__end .badge) .list-item__actions,
+  .list-item--tx:has(.list-item__end .badge) .list-item__actions {
+    grid-column: 2 / -1;
+    grid-row: 3;
+    width: 100%;
+    justify-content: flex-end;
+    opacity: 1;
+  }
   .setting { flex-wrap: wrap; }
   .setting__control { width: 100%; justify-content: flex-end; }
   .setting:has(.switch) { flex-wrap: nowrap; }
