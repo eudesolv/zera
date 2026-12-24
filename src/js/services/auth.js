@@ -156,6 +156,8 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
         defaultPassword: !localAdminPassword,
         failedLoginAttempts: 0,
         lockedUntil: null,
+        recoveryFailedAttempts: 0,
+        recoveryLockedUntil: null,
         createdAt: new Date().toISOString(),
         lastLoginAt: null,
       };
@@ -183,6 +185,8 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       recoveryHash: _rh,
       failedLoginAttempts: _fa,
       lockedUntil: _lu,
+      recoveryFailedAttempts: _rfa,
+      recoveryLockedUntil: _rlu,
       ...safe
     } = u;
     return {
@@ -239,17 +243,18 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
     return null;
   }
 
-  function assertNotLocked(user) {
-    if (user?.lockedUntil && user.lockedUntil > Date.now()) {
-      const mins = Math.max(1, Math.ceil((user.lockedUntil - Date.now()) / 60000));
+  function assertNotLocked(user, lockField = 'lockedUntil') {
+    const until = user?.[lockField];
+    if (until && until > Date.now()) {
+      const mins = Math.max(1, Math.ceil((until - Date.now()) / 60000));
       throw new Error(`Muitas tentativas incorretas. Aguarde ${mins} minuto(s) e tente novamente.`);
     }
   }
 
-  function recordFailedAttempt(user) {
-    const attempts = (user.failedLoginAttempts || 0) + 1;
-    user.failedLoginAttempts = attempts;
-    user.lockedUntil = attempts >= MAX_FAILED_ATTEMPTS ? Date.now() + LOCKOUT_MS : null;
+  function recordFailedAttempt(user, attemptsField = 'failedLoginAttempts', lockField = 'lockedUntil') {
+    const attempts = (user[attemptsField] || 0) + 1;
+    user[attemptsField] = attempts;
+    user[lockField] = attempts >= MAX_FAILED_ATTEMPTS ? Date.now() + LOCKOUT_MS : null;
     saveUsers();
   }
 
@@ -413,6 +418,8 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
         recoveryHash: recoveryCreds.hash,
         failedLoginAttempts: 0,
         lockedUntil: null,
+        recoveryFailedAttempts: 0,
+        recoveryLockedUntil: null,
         createdAt: now,
         lastLoginAt: autoLogin ? now : null,
       };
@@ -558,11 +565,11 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
         throw new Error('Não foi possível redefinir a senha. Verifique o login e a chave de recuperação.');
       }
 
-      assertNotLocked(user);
+      assertNotLocked(user, 'recoveryLockedUntil');
 
       const valid = await verifyPassword(normKey, user.recoverySalt, user.recoveryHash);
       if (!valid) {
-        recordFailedAttempt(user);
+        recordFailedAttempt(user, 'recoveryFailedAttempts', 'recoveryLockedUntil');
         throw new Error('Não foi possível redefinir a senha. Verifique o login e a chave de recuperação.');
       }
 
@@ -577,6 +584,8 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       user.recoveryHash = nextRecovery.hash;
       user.failedLoginAttempts = 0;
       user.lockedUntil = null;
+      user.recoveryFailedAttempts = 0;
+      user.recoveryLockedUntil = null;
       user.lastLoginAt = now;
       delete user.defaultPassword;
       saveUsers();

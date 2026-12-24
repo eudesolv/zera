@@ -18,6 +18,8 @@ create table if not exists public.zera_accounts (
   default_password boolean not null default false,
   failed_login_attempts integer not null default 0,
   locked_until timestamptz,
+  recovery_failed_attempts integer not null default 0,
+  recovery_locked_until timestamptz,
   finance_data jsonb not null default '{"version":1,"transactions":[],"bills":[],"installments":[],"settings":{"theme":"dark","privacy":false},"updatedAt":null}'::jsonb,
   created_at timestamptz not null default now(),
   last_login_at timestamptz,
@@ -28,6 +30,8 @@ create table if not exists public.zera_accounts (
 alter table public.zera_accounts add column if not exists recovery_key_hash text;
 alter table public.zera_accounts add column if not exists failed_login_attempts integer not null default 0;
 alter table public.zera_accounts add column if not exists locked_until timestamptz;
+alter table public.zera_accounts add column if not exists recovery_failed_attempts integer not null default 0;
+alter table public.zera_accounts add column if not exists recovery_locked_until timestamptz;
 
 -- 2. Tabela de sessões ativas (tokens aleatórios com expiração de 30 dias)
 create table if not exists public.zera_sessions (
@@ -424,16 +428,16 @@ begin
     raise exception 'Não foi possível redefinir a senha. Verifique o login e a chave de recuperação.';
   end if;
 
-  if v_acc.locked_until is not null and v_acc.locked_until > now() then
-    v_mins := greatest(1, ceil(extract(epoch from (v_acc.locked_until - now())) / 60.0)::integer);
+  if v_acc.recovery_locked_until is not null and v_acc.recovery_locked_until > now() then
+    v_mins := greatest(1, ceil(extract(epoch from (v_acc.recovery_locked_until - now())) / 60.0)::integer);
     raise exception 'Muitas tentativas incorretas. Aguarde % minuto(s) e tente novamente.', v_mins;
   end if;
 
   if not public.zera_check_password(v_norm_key, v_acc.recovery_key_hash) then
-    v_attempts := coalesce(v_acc.failed_login_attempts, 0) + 1;
+    v_attempts := coalesce(v_acc.recovery_failed_attempts, 0) + 1;
     update public.zera_accounts
-    set failed_login_attempts = v_attempts,
-        locked_until = case when v_attempts >= 5 then now() + interval '15 minutes' else null end
+    set recovery_failed_attempts = v_attempts,
+        recovery_locked_until = case when v_attempts >= 5 then now() + interval '15 minutes' else null end
     where id = v_acc.id;
     raise exception 'Não foi possível redefinir a senha. Verifique o login e a chave de recuperação.';
   end if;
@@ -446,6 +450,8 @@ begin
       default_password = false,
       failed_login_attempts = 0,
       locked_until = null,
+      recovery_failed_attempts = 0,
+      recovery_locked_until = null,
       last_login_at = now(),
       updated_at = now()
   where id = v_acc.id
