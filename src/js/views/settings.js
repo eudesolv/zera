@@ -17,6 +17,7 @@ import { field } from '../ui/forms.js';
 import { icon } from '../ui/icons.js';
 import { confirmDialog, openModal } from '../ui/modal.js';
 import { showRecoveryKeyModal } from '../ui/recovery.js';
+import { startTutorial } from '../ui/tutorial.js';
 import { logoSvg } from '../ui/theme.js?v=4.5';
 import { toast } from '../ui/toast.js';
 import { escapeHtml, todayISO } from '../utils.js';
@@ -150,6 +151,7 @@ export const settingsView = {
         <header class="card__header"><h2 class="card__title">Preferências</h2></header>
         ${settingRow({ ic: state.settings.theme === 'dark' ? 'moon' : 'sun', title: 'Tema escuro', text: 'Alterna entre o tema escuro e o claro.', control: toggle('toggle-theme', state.settings.theme === 'dark', 'Tema escuro') })}
         ${settingRow({ ic: 'eyeOff', title: 'Modo privacidade', text: 'Borra os valores na tela (útil em locais públicos). Atalho: tecla P.', control: toggle('toggle-privacy', state.settings.privacy, 'Modo privacidade') })}
+        ${settingRow({ ic: 'sparkles', title: 'Tutorial inicial', text: 'Reveja o tour guiado mostrando todas as telas e recursos do aplicativo.', control: button('Ver tutorial', { action: 'start-tutorial', variant: 'ghost' }) })}
         ${canControlScreenshots() ? settingRow({
           ic: 'lock',
           title: 'Permitir capturas de tela (prints)',
@@ -256,6 +258,7 @@ export const settingsView = {
     },
     'toggle-theme': (el, ctx) => ctx.store.updateSettings({ theme: ctx.state.settings.theme === 'dark' ? 'light' : 'dark' }),
     'toggle-privacy': (el, ctx) => ctx.store.updateSettings({ privacy: !ctx.state.settings.privacy }),
+    'start-tutorial': (el, ctx) => startTutorial({ userId: ctx.auth.getContext().user?.id, restoreStartRoute: true }),
     'toggle-screenshots': async (el, ctx) => {
       const currentlyAllowed = Boolean(ctx.state.settings.allowScreenshots);
       if (currentlyAllowed) {

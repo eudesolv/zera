@@ -12,10 +12,11 @@ export function showRecoveryKeyModal(
   {
     title = 'Guarde sua chave de recuperação',
     subtitle = 'Ela é a única forma de redefinir sua senha caso você a esqueça.',
+    onClose = null,
   } = {},
 ) {
   if (!recoveryKey) return;
-  openModal({
+  const { form } = openModal({
     title,
     subtitle,
     submitLabel: 'Já anotei a chave',
@@ -45,4 +46,7 @@ export function showRecoveryKeyModal(
     },
     onSubmit: () => {},
   });
+  if (typeof onClose === 'function') {
+    form.closest('dialog')?.addEventListener('close', () => onClose(), { once: true });
+  }
 }

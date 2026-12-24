@@ -13,6 +13,7 @@ import { setupBottomNav } from './ui/bottom-nav.js?v=1.0';
 import { icon } from './ui/icons.js';
 import { confirmDialog } from './ui/modal.js';
 import { showRecoveryKeyModal } from './ui/recovery.js';
+import { maybeStartTutorial, syncTutorialSpotlight } from './ui/tutorial.js';
 import { applyAppearance, cachedAppearance } from './ui/theme.js?v=4.5';
 import { toast } from './ui/toast.js';
 import {
@@ -232,8 +233,11 @@ function render() {
 
   const recoveryKey = auth.consumePendingRecoveryKey();
   if (recoveryKey) {
-    showRecoveryKeyModal(recoveryKey);
+    showRecoveryKeyModal(recoveryKey, { onClose: () => maybeStartTutorial(authCtx) });
+  } else {
+    maybeStartTutorial(authCtx);
   }
+  syncTutorialSpotlight();
 }
 
 /* ------------------------------------------------------------------ */
