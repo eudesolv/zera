@@ -17,12 +17,12 @@ import { uid } from '../utils.js';
 export const USERS_KEY = 'zera:users';
 export const SESSION_KEY = 'zera:session';
 export const DEFAULT_ADMIN_USER = 'admin';
-// Hash SHA-256 pré-computado (a senha em texto plano não existe no código-fonte)
-const LOCAL_ADMIN_SALT = 'zera-admin-v1';
-const LOCAL_ADMIN_HASH = '8652016a71e0a3b79a41e31141dfff3594c00e871d76a43ae3d4b2e123d72ebc';
+export const MIN_PASSWORD_LENGTH = 8;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_MS = 15 * 60 * 1000;
 
 /* ------------------------------------------------------------------ */
-/* Hash de senha (usado no modo local / testes)                        */
+/* Hash de senha e chave de recuperação (usado no modo local / testes) */
 /* ------------------------------------------------------------------ */
 
 async function sha256Hex(input) {
@@ -41,8 +41,26 @@ export async function hashPassword(password, salt = uid()) {
 }
 
 export async function verifyPassword(password, salt, expectedHash) {
+  if (!salt || !expectedHash) return false;
   const { hash } = await hashPassword(password, salt);
   return hash === expectedHash;
+}
+
+export function normalizeRecoveryKey(key) {
+  return String(key ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+}
+
+export function generateRecoveryKey() {
+  const bytes = new Uint8Array(10);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  return `ZERA-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}`;
 }
 
 const cleanUsername = (u) => String(u ?? '').trim().toLowerCase();
@@ -103,6 +121,7 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
   let session = readJSON(SESSION_KEY, null);
   let cloudUsersCache = [];
   let cloudStatus = useCloud ? 'connecting' : 'local'; // 'connecting' | 'online' | 'schema-missing' | 'offline' | 'local'
+  let pendingRecoveryKey = null;
 
   const notify = () => listeners.forEach((fn) => fn(getCurrentContext()));
 
@@ -125,9 +144,8 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
   async function ensureLocalAdmin() {
     let admin = users.find((u) => u.role === 'admin' || u.username === DEFAULT_ADMIN_USER);
     if (!admin) {
-      const creds = localAdminPassword
-        ? await hashPassword(localAdminPassword)
-        : { salt: LOCAL_ADMIN_SALT, hash: LOCAL_ADMIN_HASH };
+      const initialPass = localAdminPassword || `${uid()}-${uid()}`;
+      const creds = await hashPassword(initialPass);
       admin = {
         id: 'admin',
         username: DEFAULT_ADMIN_USER,
@@ -135,26 +153,42 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
         role: 'admin',
         salt: creds.salt,
         hash: creds.hash,
-        defaultPassword: false,
+        defaultPassword: !localAdminPassword,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
         createdAt: new Date().toISOString(),
         lastLoginAt: null,
       };
       users.unshift(admin);
       saveUsers();
-    } else if (admin.defaultPassword && !localAdminPassword) {
-      // Atualiza automaticamente qualquer hash antigo salvo localmente
-      admin.salt = LOCAL_ADMIN_SALT;
-      admin.hash = LOCAL_ADMIN_HASH;
-      admin.defaultPassword = false;
-      saveUsers();
+    } else if (localAdminPassword) {
+      const matches = await verifyPassword(localAdminPassword, admin.salt, admin.hash);
+      if (!matches) {
+        const creds = await hashPassword(localAdminPassword);
+        admin.salt = creds.salt;
+        admin.hash = creds.hash;
+        admin.defaultPassword = false;
+        saveUsers();
+      }
     }
     return admin;
   }
 
   function publicUser(u) {
     if (!u) return null;
-    const { salt: _s, hash: _h, ...safe } = u;
-    return safe;
+    const {
+      salt: _s,
+      hash: _h,
+      recoverySalt: _rs,
+      recoveryHash: _rh,
+      failedLoginAttempts: _fa,
+      lockedUntil: _lu,
+      ...safe
+    } = u;
+    return {
+      ...safe,
+      hasRecoveryKey: Boolean(u.recoveryHash || u.hasRecoveryKey),
+    };
   }
 
   function getCurrentContext() {
@@ -205,9 +239,30 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
     return null;
   }
 
+  function assertNotLocked(user) {
+    if (user?.lockedUntil && user.lockedUntil > Date.now()) {
+      const mins = Math.max(1, Math.ceil((user.lockedUntil - Date.now()) / 60000));
+      throw new Error(`Muitas tentativas incorretas. Aguarde ${mins} minuto(s) e tente novamente.`);
+    }
+  }
+
+  function recordFailedAttempt(user) {
+    const attempts = (user.failedLoginAttempts || 0) + 1;
+    user.failedLoginAttempts = attempts;
+    user.lockedUntil = attempts >= MAX_FAILED_ATTEMPTS ? Date.now() + LOCKOUT_MS : null;
+    saveUsers();
+  }
+
   return {
     isCloud: () => useCloud,
     getCloudStatus: () => cloudStatus,
+
+    /** Retorna e limpa a chave de recuperação recém-gerada (exibida uma única vez na UI). */
+    consumePendingRecoveryKey() {
+      const key = pendingRecoveryKey;
+      pendingRecoveryKey = null;
+      return key;
+    },
 
     async init() {
       if (!useCloud) {
@@ -300,7 +355,7 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       cloudStatus = 'online';
     },
 
-    /** Cadastra uma nova conta pessoal (na nuvem ou local). */
+    /** Cadastra uma nova conta pessoal (na nuvem ou local) e gera sua Chave de Recuperação. */
     async register({ name, username, password }, { autoLogin = true } = {}) {
       const login = cleanUsername(username);
       const displayName = String(name ?? '').trim();
@@ -317,6 +372,7 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
         cloudStatus = 'online';
         cacheCloudData(res.user.id, res.data);
         if (autoLogin && res.token) {
+          pendingRecoveryKey = res.recoveryKey || null;
           saveSession({
             token: res.token,
             user: res.user,
@@ -327,22 +383,24 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
           await this.fetchAllUsers().catch(() => {});
           notify();
         }
-        return res.user;
+        return { ...res.user, recoveryKey: res.recoveryKey || null };
       }
 
       await ensureLocalAdmin();
-      if (!displayName) throw new Error('Informe seu nome.');
+      if (!displayName || displayName.length > 50) throw new Error('Informe um nome válido (até 50 caracteres).');
       if (!/^[a-z0-9._-]{3,24}$/.test(login)) {
         throw new Error('O login deve ter de 3 a 24 caracteres (letras, números, ponto, traço ou underline).');
       }
-      if (String(password ?? '').length < 4) {
-        throw new Error('A senha deve ter pelo menos 4 caracteres.');
+      if (String(password ?? '').length < MIN_PASSWORD_LENGTH) {
+        throw new Error(`A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
       }
       if (users.some((u) => u.username === login)) {
         throw new Error('Este login já está em uso. Escolha outro.');
       }
 
       const { salt, hash } = await hashPassword(password);
+      const recoveryKey = generateRecoveryKey();
+      const recoveryCreds = await hashPassword(normalizeRecoveryKey(recoveryKey));
       const now = new Date().toISOString();
       const user = {
         id: uid(),
@@ -351,6 +409,10 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
         role: 'user',
         salt,
         hash,
+        recoverySalt: recoveryCreds.salt,
+        recoveryHash: recoveryCreds.hash,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
         createdAt: now,
         lastLoginAt: autoLogin ? now : null,
       };
@@ -364,11 +426,12 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       }
 
       if (autoLogin) {
+        pendingRecoveryKey = recoveryKey;
         saveSession({ userId: user.id, viewingUserId: user.id, loggedInAt: now });
       } else {
         notify();
       }
-      return publicUser(user);
+      return { ...publicUser(user), recoveryKey: autoLogin ? recoveryKey : null };
     },
 
     /** Autentica um usuário ou o admin e mantém salvo para próximos acessos. */
@@ -395,11 +458,18 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       const user = users.find((u) => u.username === login);
       if (!user) throw new Error('Usuário ou senha incorretos.');
 
+      assertNotLocked(user);
+
       const ok = await verifyPassword(String(password ?? ''), user.salt, user.hash);
-      if (!ok) throw new Error('Usuário ou senha incorretos.');
+      if (!ok) {
+        recordFailedAttempt(user);
+        throw new Error('Usuário ou senha incorretos.');
+      }
 
       const now = new Date().toISOString();
       user.lastLoginAt = now;
+      user.failedLoginAttempts = 0;
+      user.lockedUntil = null;
       saveUsers();
       saveSession({ userId: user.id, viewingUserId: user.id, loggedInAt: now });
       return publicUser(user);
@@ -407,6 +477,7 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
 
     async logout() {
       const oldToken = session?.token;
+      pendingRecoveryKey = null;
       saveSession(null);
       if (useCloud && oldToken) {
         await callRpc('zera_logout', { p_token: oldToken }).catch(() => {});
@@ -433,8 +504,8 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
         return;
       }
 
-      if (String(newPassword ?? '').length < 4) {
-        throw new Error('A nova senha deve ter pelo menos 4 caracteres.');
+      if (String(newPassword ?? '').length < MIN_PASSWORD_LENGTH) {
+        throw new Error(`A nova senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
       }
 
       const user = users.find((u) => u.id === ctx.user.id);
@@ -449,6 +520,109 @@ export function createAuth(storage = null, { cloud = false, localAdminPassword =
       delete user.defaultPassword;
       saveUsers();
       notify();
+    },
+
+    /** Redefine a senha na tela de login usando a Chave de Recuperação (rotaciona a chave após uso). */
+    async resetPassword({ username, recoveryKey, newPassword }) {
+      const login = cleanUsername(username);
+      const normKey = normalizeRecoveryKey(recoveryKey);
+
+      if (useCloud) {
+        const res = await callRpc('zera_reset_password', {
+          p_username: login,
+          p_recovery_key: String(recoveryKey ?? ''),
+          p_new_password: String(newPassword ?? ''),
+        });
+        cloudStatus = 'online';
+        cacheCloudData(res.user.id, res.data);
+        pendingRecoveryKey = res.recoveryKey || null;
+        saveSession({
+          token: res.token,
+          user: res.user,
+          viewingUser: res.user,
+          loggedInAt: new Date().toISOString(),
+        });
+        return { ...res.user, recoveryKey: res.recoveryKey || null };
+      }
+
+      await ensureLocalAdmin();
+      if (String(newPassword ?? '').length < MIN_PASSWORD_LENGTH) {
+        throw new Error(`A nova senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
+      }
+      if (!normKey) {
+        throw new Error('Informe sua chave de recuperação.');
+      }
+
+      const user = users.find((u) => u.username === login);
+      if (!user || user.role === 'admin' || !user.recoveryHash) {
+        throw new Error('Não foi possível redefinir a senha. Verifique o login e a chave de recuperação.');
+      }
+
+      assertNotLocked(user);
+
+      const valid = await verifyPassword(normKey, user.recoverySalt, user.recoveryHash);
+      if (!valid) {
+        recordFailedAttempt(user);
+        throw new Error('Não foi possível redefinir a senha. Verifique o login e a chave de recuperação.');
+      }
+
+      const { salt, hash } = await hashPassword(newPassword);
+      const nextKey = generateRecoveryKey();
+      const nextRecovery = await hashPassword(normalizeRecoveryKey(nextKey));
+      const now = new Date().toISOString();
+
+      user.salt = salt;
+      user.hash = hash;
+      user.recoverySalt = nextRecovery.salt;
+      user.recoveryHash = nextRecovery.hash;
+      user.failedLoginAttempts = 0;
+      user.lockedUntil = null;
+      user.lastLoginAt = now;
+      delete user.defaultPassword;
+      saveUsers();
+
+      pendingRecoveryKey = nextKey;
+      saveSession({ userId: user.id, viewingUserId: user.id, loggedInAt: now });
+      return { ...publicUser(user), recoveryKey: nextKey };
+    },
+
+    /** Gera/regenera a Chave de Recuperação do usuário logado (exige senha atual). */
+    async regenerateRecoveryKey({ currentPassword }) {
+      const ctx = getCurrentContext();
+      if (!ctx.authenticated) throw new Error('Sessão inválida.');
+
+      if (useCloud) {
+        const res = await callRpc('zera_regenerate_recovery_key', {
+          p_token: session.token,
+          p_current_password: currentPassword || null,
+        });
+        session = { ...session, user: res.user, viewingUser: res.user };
+        writeJSON(SESSION_KEY, session);
+        notify();
+        return res.recoveryKey;
+      }
+
+      const user = users.find((u) => u.id === ctx.user.id);
+      if (!user) throw new Error('Conta não encontrada.');
+
+      const valid = await verifyPassword(String(currentPassword ?? ''), user.salt, user.hash);
+      if (!valid) throw new Error('A senha atual está incorreta.');
+
+      const nextKey = generateRecoveryKey();
+      const nextRecovery = await hashPassword(normalizeRecoveryKey(nextKey));
+      user.recoverySalt = nextRecovery.salt;
+      user.recoveryHash = nextRecovery.hash;
+      saveUsers();
+      notify();
+      return nextKey;
+    },
+
+    /** Encerra todas as outras sessões em outros aparelhos (mantém apenas a sessão atual). */
+    async revokeOtherSessions() {
+      const ctx = getCurrentContext();
+      if (!ctx.authenticated) throw new Error('Sessão inválida.');
+      if (!useCloud || !session?.token) return 0;
+      return await callRpc('zera_revoke_other_sessions', { p_token: session.token });
     },
 
     /** Admin pode excluir uma conta de usuário criada e seus dados. */

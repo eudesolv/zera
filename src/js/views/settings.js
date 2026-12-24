@@ -16,6 +16,7 @@ import { button, pageHeader } from '../ui/components.js';
 import { field } from '../ui/forms.js';
 import { icon } from '../ui/icons.js';
 import { confirmDialog, openModal } from '../ui/modal.js';
+import { showRecoveryKeyModal } from '../ui/recovery.js';
 import { logoSvg } from '../ui/theme.js?v=4.5';
 import { toast } from '../ui/toast.js';
 import { escapeHtml, todayISO } from '../utils.js';
@@ -117,6 +118,20 @@ export const settingsView = {
           text: 'Atualize a senha usada para entrar na sua conta.',
           control: button('Alterar senha', { action: 'change-password', variant: 'ghost' }),
         })}
+        ${!authCtx.isAdmin ? settingRow({
+          ic: 'lock',
+          title: 'Chave de recuperação',
+          text: authCtx.user?.hasRecoveryKey
+            ? 'Gere uma nova chave pessoal para redefinir sua senha caso a esqueça (substitui a anterior).'
+            : 'Gere sua chave pessoal para poder redefinir a senha na tela de login caso a esqueça.',
+          control: button(authCtx.user?.hasRecoveryKey ? 'Gerar nova chave' : 'Gerar chave', { action: 'regenerate-recovery', variant: 'ghost' }),
+        }) : ''}
+        ${authCtx.cloud ? settingRow({
+          ic: 'shield',
+          title: 'Sessões em outros aparelhos',
+          text: 'Desconecta todos os outros navegadores e celulares, mantendo apenas este aparelho conectado.',
+          control: button('Encerrar outras sessões', { action: 'revoke-sessions', variant: 'ghost' }),
+        }) : ''}
         ${authCtx.isAdmin ? settingRow({
           ic: 'shield',
           title: 'Painel do Administrador',
@@ -174,7 +189,7 @@ export const settingsView = {
         submitLabel: 'Salvar senha',
         body: `
           ${field({ label: 'Senha atual', name: 'currentPassword', type: 'password', attrs: 'autofocus' })}
-          ${field({ label: 'Nova senha', name: 'newPassword', type: 'password', attrs: 'placeholder="Mínimo 4 caracteres"' })}
+          ${field({ label: 'Nova senha', name: 'newPassword', type: 'password', attrs: 'placeholder="Mínimo 8 caracteres"' })}
         `,
         onSubmit: async (data, form) => {
           try {
@@ -198,6 +213,46 @@ export const settingsView = {
     logout: (el, ctx) => {
       ctx.auth.logout();
       toast('Você saiu da sua conta.', { type: 'info' });
+    },
+    'regenerate-recovery': (el, ctx) => {
+      openModal({
+        title: 'Gerar nova chave de recuperação',
+        subtitle: 'A chave anterior (se existir) deixará de funcionar imediatamente.',
+        submitLabel: 'Gerar chave',
+        body: field({ label: 'Confirme sua senha atual', name: 'currentPassword', type: 'password', attrs: 'autofocus' }),
+        onSubmit: async (data, form) => {
+          try {
+            const key = await ctx.auth.regenerateRecoveryKey({ currentPassword: data.currentPassword });
+            form.closest('dialog')?.close();
+            showRecoveryKeyModal(key, {
+              title: 'Nova chave de recuperação',
+              subtitle: 'Guarde em local seguro para redefinir sua senha se precisar.',
+            });
+          } catch (err) {
+            const errEl = form.querySelector('.form-error');
+            if (errEl) {
+              errEl.textContent = err.message;
+              errEl.hidden = false;
+            }
+          }
+          return false;
+        },
+      });
+    },
+    'revoke-sessions': async (el, ctx) => {
+      const ok = await confirmDialog({
+        title: 'Encerrar outras sessões?',
+        message: 'Todos os outros computadores e celulares logados nesta conta precisarão entrar novamente.',
+        confirmLabel: 'Encerrar sessões',
+        danger: false,
+      });
+      if (!ok) return;
+      try {
+        const count = await ctx.auth.revokeOtherSessions();
+        toast(count ? `${count} outra(s) sessão(ões) encerrada(s).` : 'Nenhuma outra sessão ativa encontrada.', { type: 'info' });
+      } catch (err) {
+        toast(err.message, { type: 'error' });
+      }
     },
     'toggle-theme': (el, ctx) => ctx.store.updateSettings({ theme: ctx.state.settings.theme === 'dark' ? 'light' : 'dark' }),
     'toggle-privacy': (el, ctx) => ctx.store.updateSettings({ privacy: !ctx.state.settings.privacy }),

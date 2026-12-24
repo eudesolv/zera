@@ -6,24 +6,25 @@
  */
 import { buildSampleData } from './data/sample.js';
 import { setupBackButton, syncScreenSecurity, syncSystemBars } from './platform.js';
-import { createAuth } from './services/auth.js?v=4.4';
+import { createAuth } from './services/auth.js?v=4.5';
 import { createStore, storageKeyForUser } from './store.js?v=4.4';
 import { openTransactionForm } from './ui/dialogs.js?v=4.4';
 import { setupBottomNav } from './ui/bottom-nav.js?v=1.0';
 import { icon } from './ui/icons.js';
 import { confirmDialog } from './ui/modal.js';
+import { showRecoveryKeyModal } from './ui/recovery.js';
 import { applyAppearance, cachedAppearance } from './ui/theme.js?v=4.5';
 import { toast } from './ui/toast.js';
 import {
   addMonths, escapeHtml, monthKey, monthLabel, monthShort, todayISO,
 } from './utils.js';
-import { adminView, bindAuthScreen, renderAuthScreen } from './views/auth.js?v=4.1';
+import { adminView, bindAuthScreen, renderAuthScreen } from './views/auth.js?v=4.2';
 import { billsView } from './views/bills.js?v=4.4';
 import { dashboardView } from './views/dashboard.js?v=4.5';
 import { horizonView } from './views/horizon.js?v=4.4';
 import { installmentsView } from './views/installments.js?v=4.4';
 import { piggyView } from './views/piggy.js?v=4.4';
-import { settingsView } from './views/settings.js?v=4.5';
+import { settingsView } from './views/settings.js?v=4.6';
 import { transactionsView } from './views/transactions.js?v=4.4';
 
 const ROUTES = {
@@ -228,6 +229,11 @@ function render() {
   renderChrome(view, authCtx);
   viewEl.innerHTML = view.render(ctx);
   bottomNav.sync({ animate: false });
+
+  const recoveryKey = auth.consumePendingRecoveryKey();
+  if (recoveryKey) {
+    showRecoveryKeyModal(recoveryKey);
+  }
 }
 
 /* ------------------------------------------------------------------ */

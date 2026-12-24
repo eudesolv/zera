@@ -325,6 +325,25 @@
 .auth-brand p { margin-top: 2px; font-size: 13px; color: var(--text-2); }
 .auth-form { display: flex; flex-direction: column; gap: 16px; }
 .auth-form .form-error { margin: 0; }
+.auth-link-row { display: flex; justify-content: flex-end; margin-top: -8px; }
+.auth-link-btn { font-size: 12.5px; }
+.recovery-key-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.recovery-key-box code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  word-break: break-all;
+}
 .auth-hint {
   display: flex;
   align-items: flex-start;
@@ -527,4 +546,6 @@
   .setting:has(.switch) .setting__control { width: auto; }
   .toolbar .segmented { flex: 1; }
   .toolbar .input--auto { width: 100%; }
+  .auth-card { padding: 20px; }
+  .auth-card .segmented__item span { padding: 0 8px; font-size: 12.5px; }
 }

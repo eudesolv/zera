@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Zera — controle financeiro pessoal multi-contas: entradas, saídas, contas mensais, parcelamentos e horizonte até zerar as contas.">
   <meta name="theme-color" content="#141415">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://nybrnvuurzwqdctbbvvd.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Zera</title>
 
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -18,35 +19,11 @@
   <link rel="stylesheet" href="src/css/base.css?v=6.0">
   <link rel="stylesheet" href="src/css/layout.css?v=6.4">
   <link rel="stylesheet" href="src/css/components.css?v=6.3">
-  <link rel="stylesheet" href="src/css/views.css?v=6.3">
+  <link rel="stylesheet" href="src/css/views.css?v=6.4">
 
   <!-- aplica o tema e a aparência salvos antes de pintar a tela -->
-  <script>
-    try {
-      const sess = JSON.parse(localStorage.getItem('zera:session') || localStorage.getItem('moneta:session'));
-      const uid = sess?.user?.id || sess?.userId;
-      const key = uid ? `zera:data:${uid}` : 'zera:data';
-      const s = JSON.parse(localStorage.getItem(key))?.settings;
-      if (s?.theme) {
-        document.documentElement.dataset.theme = s.theme;
-        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', s.theme === 'dark' ? '#141415' : '#f7f4ee');
-      }
-      if (s?.privacy) document.documentElement.classList.add('privacy');
-      const ap = JSON.parse(localStorage.getItem('zera:appearance'));
-      if (ap?.v === 2 && ap?.vars) {
-        for (const [k, v] of Object.entries(ap.vars)) {
-          document.documentElement.style.setProperty(k, v);
-        }
-      }
-      if (ap?.v === 2 && ap?.favicon) {
-        document.querySelector('link[rel="icon"]')?.setAttribute('href', ap.favicon);
-      }
-      if (localStorage.getItem('zera:sidebar-collapsed') === '1') {
-        document.documentElement.classList.add('sidebar-collapsed');
-      }
-    } catch (e) { /* ignora */ }
-  </script>
-  <script type="module" src="src/js/main.js?v=6.4"></script>
+  <script src="src/js/theme-boot.js?v=1.0"></script>
+  <script type="module" src="src/js/main.js?v=6.5"></script>
 </head>
 <body>
   <!-- Tela de Login / Cadastro (exibida quando não há conta logada) -->

@@ -1,5 +1,5 @@
 /**
- * Tela de Login e Criação de Conta + Painel Administrativo de Contas.
+ * Tela de Login, Criação de Conta e Redefinição de Senha + Painel Administrativo.
  */
 import { button, emptyState, pageHeader, statCard } from '../ui/components.js';
 import { field } from '../ui/forms.js';
@@ -9,12 +9,46 @@ import { toast } from '../ui/toast.js';
 import { escapeHtml } from '../utils.js';
 import { logoSvg } from '../ui/theme.js';
 
-let authMode = 'login'; // 'login' | 'register'
+let authMode = 'login'; // 'login' | 'register' | 'reset'
 let adminLoading = false;
 let adminFetchedOnce = false;
 
+const AUTH_MODE_COPY = {
+  login: { icon: 'lock', submit: 'Entrar na minha conta', loading: 'Conectando...' },
+  register: { icon: 'user', submit: 'Criar conta e entrar', loading: 'Criando conta...' },
+  reset: { icon: 'key', submit: 'Redefinir senha e entrar', loading: 'Redefinindo...' },
+};
+
 /** Renderiza a tela cheia de autenticação quando não há sessão salva. */
-export function renderAuthScreen(auth) {
+export function renderAuthScreen() {
+  const meta = AUTH_MODE_COPY[authMode] ?? AUTH_MODE_COPY.login;
+
+  let formFields = '';
+  if (authMode === 'register') {
+    formFields = `
+      ${field({ label: 'Seu nome', name: 'name', attrs: 'autofocus maxlength="50" placeholder="Mariana Costa"' })}
+      ${field({ label: 'Login', name: 'username', attrs: 'maxlength="24" placeholder="mariana"' })}
+      ${field({ label: 'Senha', name: 'password', type: 'password', attrs: 'placeholder="Mínimo 8 caracteres"' })}
+      ${field({ label: 'Confirmar senha', name: 'confirm', type: 'password', attrs: 'placeholder="Repita a senha"' })}`;
+  } else if (authMode === 'reset') {
+    formFields = `
+      <div class="callout">
+        ${icon('key')}
+        <span>Use a chave de recuperação gerada ao criar sua conta. Após redefinir, você receberá uma nova chave.</span>
+      </div>
+      ${field({ label: 'Login', name: 'username', attrs: 'autofocus maxlength="24" placeholder="mariana"' })}
+      ${field({ label: 'Chave de recuperação', name: 'recoveryKey', attrs: 'autocomplete="off" spellcheck="false" placeholder="ZERA-XXXX-XXXX-XXXX-XXXX-XXXX"' })}
+      ${field({ label: 'Nova senha', name: 'password', type: 'password', attrs: 'placeholder="Mínimo 8 caracteres"' })}
+      ${field({ label: 'Confirmar nova senha', name: 'confirm', type: 'password', attrs: 'placeholder="Repita a nova senha"' })}`;
+  } else {
+    formFields = `
+      ${field({ label: 'Login', name: 'username', attrs: 'autofocus maxlength="24" placeholder="mariana"' })}
+      ${field({ label: 'Senha', name: 'password', type: 'password', attrs: 'placeholder="••••••"' })}
+      <div class="auth-link-row">
+        <button type="button" class="link auth-link-btn" data-switch-auth="reset">Esqueci minha senha</button>
+      </div>`;
+  }
+
   return `
     <div class="auth-screen">
       <div class="auth-card card">
@@ -37,32 +71,20 @@ export function renderAuthScreen(auth) {
             <input type="radio" name="auth-tab" value="register" ${authMode === 'register' ? 'checked' : ''} data-auth-mode="register">
             <span>Criar conta</span>
           </label>
+          <label class="segmented__item">
+            <input type="radio" name="auth-tab" value="reset" ${authMode === 'reset' ? 'checked' : ''} data-auth-mode="reset">
+            <span>Redefinir</span>
+          </label>
         </div>
 
         <form id="auth-form" class="auth-form" novalidate>
-          ${authMode === 'register'
-            ? field({ label: 'Seu nome', name: 'name', attrs: 'autofocus maxlength="50" placeholder="Mariana Costa"' })
-            : ''}
-          ${field({
-            label: 'Login',
-            name: 'username',
-            attrs: `${authMode === 'login' ? 'autofocus' : ''} maxlength="24" placeholder="mariana"`,
-          })}
-          ${field({
-            label: 'Senha',
-            name: 'password',
-            type: 'password',
-            attrs: 'placeholder="••••••"',
-          })}
-          ${authMode === 'register'
-            ? field({ label: 'Confirmar senha', name: 'confirm', type: 'password', attrs: 'placeholder="Confirmar senha"' })
-            : ''}
+          ${formFields}
 
           <p class="form-error" id="auth-error" role="alert" hidden></p>
 
           <button type="submit" class="btn btn--primary btn--block" id="auth-submit">
-            ${icon(authMode === 'register' ? 'user' : 'lock')}
-            <span>${authMode === 'register' ? 'Criar conta e entrar' : 'Entrar na minha conta'}</span>
+            ${icon(meta.icon)}
+            <span>${meta.submit}</span>
           </button>
         </form>
       </div>
@@ -78,6 +100,14 @@ export function bindAuthScreen(container, auth, rerender) {
     });
   });
 
+  container.querySelectorAll('[data-switch-auth]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sessionStorage.setItem('zera:authTouched', '1');
+      authMode = btn.dataset.switchAuth;
+      rerender();
+    });
+  });
+
   const form = container.querySelector('#auth-form');
   const errorEl = container.querySelector('#auth-error');
   const submitBtn = container.querySelector('#auth-submit');
@@ -85,16 +115,25 @@ export function bindAuthScreen(container, auth, rerender) {
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
+    const meta = AUTH_MODE_COPY[authMode] ?? AUTH_MODE_COPY.login;
     errorEl.hidden = true;
     submitBtn.disabled = true;
     const origText = submitBtn.querySelector('span').textContent;
-    submitBtn.querySelector('span').textContent = 'Conectando...';
+    submitBtn.querySelector('span').textContent = meta.loading;
 
     try {
       if (authMode === 'register') {
         if (data.password !== data.confirm) throw new Error('As senhas digitadas não conferem.');
         const user = await auth.register(data);
         toast(`Conta criada para ${user.name}`);
+      } else if (authMode === 'reset') {
+        if (data.password !== data.confirm) throw new Error('As senhas digitadas não conferem.');
+        const user = await auth.resetPassword({
+          username: data.username,
+          recoveryKey: data.recoveryKey,
+          newPassword: data.password,
+        });
+        toast(`Senha redefinida para ${user.name}`);
       } else {
         const user = await auth.login(data);
         toast(`Sessão iniciada como ${user.name}`);
@@ -159,7 +198,7 @@ export const adminView = {
             <span class="muted">Conta criada em: ${escapeHtml(createdAt)} • Último acesso: ${escapeHtml(lastLogin)}</span>
           </div>
           <div class="list-item__actions">
-            <button type="button" class="btn btn--soft-expense btn--sm" data-action="delete-user" data-id="${u.id}" data-name="${escapeHtml(u.name)}" title="Apagar conta">
+            <button type="button" class="btn btn--soft-expense btn--sm" data-action="delete-user" data-id="${escapeHtml(u.id)}" data-name="${escapeHtml(u.name)}" title="Apagar conta">
               ${icon('trash')}<span>Apagar conta</span>
             </button>
           </div>

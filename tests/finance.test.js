@@ -11,7 +11,7 @@ import {
   resolveAccent,
 } from '../src/js/config/appearance.js';
 import { createAuth, DEFAULT_ADMIN_USER } from '../src/js/services/auth.js';
-import { adminView } from '../src/js/views/auth.js';
+import { adminView, renderAuthScreen } from '../src/js/views/auth.js';
 import { dashboardView } from '../src/js/views/dashboard.js';
 import { installmentsView } from '../src/js/views/installments.js';
 import { piggyView } from '../src/js/views/piggy.js';
@@ -293,10 +293,15 @@ test('autenticação multi-contas e painel admin restrito apenas a listar e apag
   const auth = createAuth(storage, { localAdminPassword: testAdminPass });
   await auth.init();
 
-  // Criação da conta Ana já deixa a sessão salva
-  const ana = await auth.register({ name: 'Ana', username: 'ana', password: '1234' });
+  // Senhas curtas (< 8 caracteres) são rejeitadas
+  await assert.rejects(() => auth.register({ name: 'Ana', username: 'ana', password: '1234' }));
+
+  // Criação da conta Ana já deixa a sessão salva e gera chave de recuperação
+  const ana = await auth.register({ name: 'Ana', username: 'ana', password: '12345678' });
   assert.equal(auth.getContext().authenticated, true);
   assert.equal(auth.getContext().user.username, 'ana');
+  assert.equal(Boolean(ana.recoveryKey), true);
+  assert.equal(auth.getContext().user.hasRecoveryKey, true);
 
   // Reabrir o app (nova instância lendo o mesmo storage) mantém Ana logada automaticamente
   const reloadedAuth = createAuth(storage, { localAdminPassword: testAdminPass });
@@ -309,13 +314,33 @@ test('autenticação multi-contas e painel admin restrito apenas a listar e apag
   store.addTransaction({ type: 'income', description: 'Salário Ana', amount: 400000, category: 'salario', date: '2026-11-05' });
 
   await reloadedAuth.logout();
-  const bruno = await reloadedAuth.register({ name: 'Bruno', username: 'bruno', password: '5678' });
+  const bruno = await reloadedAuth.register({ name: 'Bruno', username: 'bruno', password: '56781234' });
   store.switchKey(storageKeyForUser(bruno.id));
   assert.equal(store.getState().transactions.length, 0);
 
-  // Senha errada bloqueia acesso à conta da Ana
+  // Senha errada bloqueia acesso à conta da Ana e bloqueia após 5 tentativas
   await reloadedAuth.logout();
-  await assert.rejects(() => reloadedAuth.login({ username: 'ana', password: 'errada' }));
+  for (let i = 0; i < 5; i += 1) {
+    await assert.rejects(() => reloadedAuth.login({ username: 'ana', password: 'errada' }));
+  }
+  await assert.rejects(() => reloadedAuth.login({ username: 'ana', password: '12345678' }), /Aguarde/);
+
+  // Redefinição de senha com chave de recuperação funciona mesmo após bloqueio e rotaciona a chave
+  await assert.rejects(() => reloadedAuth.resetPassword({ username: 'ana', recoveryKey: 'ZERA-0000', newPassword: 'nova1234' }));
+  const resetUser = await reloadedAuth.resetPassword({ username: 'ana', recoveryKey: ana.recoveryKey, newPassword: 'nova1234' });
+  assert.equal(resetUser.id, ana.id);
+  assert.notEqual(resetUser.recoveryKey, ana.recoveryKey);
+
+  // Chave antiga não funciona mais (rotação de uso único)
+  await reloadedAuth.logout();
+  await assert.rejects(() => reloadedAuth.resetPassword({ username: 'ana', recoveryKey: ana.recoveryKey, newPassword: 'outra1234' }));
+
+  // Login funciona com a nova senha e regenerar chave exige senha atual
+  await reloadedAuth.login({ username: 'ana', password: 'nova1234' });
+  await assert.rejects(() => reloadedAuth.regenerateRecoveryKey({ currentPassword: 'errada' }));
+  const rotatedKey = await reloadedAuth.regenerateRecoveryKey({ currentPassword: 'nova1234' });
+  assert.ok(rotatedKey.startsWith('ZERA-'));
+  await reloadedAuth.logout();
 
   // Admin consegue entrar e ver quem tem conta criada, mas NÃO pode entrar nas contas nem ver saldos
   await reloadedAuth.login({ username: DEFAULT_ADMIN_USER, password: testAdminPass });
@@ -324,10 +349,18 @@ test('autenticação multi-contas e painel admin restrito apenas a listar e apag
   assert.equal(reloadedAuth.switchViewingUser, undefined);
   assert.equal(reloadedAuth.listUsers().length, 3); // admin + ana + bruno
 
-  // Admin também não pode alterar a senha de outra conta
+  // Admin também não pode alterar a senha de outra conta nem ter senha redefinida via tela pública
   await assert.rejects(() =>
-    reloadedAuth.changePassword({ targetUserId: ana.id, newPassword: '9999' }),
+    reloadedAuth.changePassword({ targetUserId: ana.id, newPassword: '99991234' }),
   );
+  await assert.rejects(() =>
+    reloadedAuth.resetPassword({ username: DEFAULT_ADMIN_USER, recoveryKey: rotatedKey, newPassword: '99991234' }),
+  );
+
+  // Tela de login expõe opção de redefinir senha
+  const loginHtml = renderAuthScreen();
+  assert.match(loginHtml, /data-auth-mode="reset"/);
+  assert.match(loginHtml, /Esqueci minha senha/);
 
   // Renderização do Painel Admin mostra quem criou conta e o botão de apagar, sem saldo e sem entrar na conta
   const html = adminView.render({ auth: reloadedAuth, rerender: () => {} });
